@@ -12,7 +12,14 @@
  * policies in `supabase/schema.sql`. Never put a secret / `service_role` key
  * in this file.
  */
-export const BUILT_IN_SUPABASE: { url: string; anonKey: string } = {
+/*export const BUILT_IN_SUPABASE: { url: string; anonKey: string } = {
   url: "https://qtpouvrxxueslmyswffi.supabase.co",
   anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF0cG91dnJ4eHVlc2xteXN3ZmZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0NzAzMjIsImV4cCI6MjExNDA0NjMyMn0.kyXpaASbwE2NAN16rANkq9xUSxF_Rw8iROeqCQYB79Q",
 };
+*/
+import { createClient } from '@supabase/supabase-js'
+
+const supabase = createClient(
+  'https://qtpouvrxxueslmyswffi.supabase.co',
+  'sb_publishable_YlN-vP8GwM4mEobYZQ3szQ_Zuoeqiot'
+)
