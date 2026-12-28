@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSeoMeta } from "@unhead/react";
 import {
   AlertTriangle,
@@ -46,9 +46,11 @@ import {
   clearSupabaseConfig,
   getSupabaseConfig,
   hasEnvSupabaseConfig,
+  normalizeSupabaseUrl,
   saveSupabaseConfig,
 } from "@/lib/supabase";
 import { localBackend } from "@/lib/localStore";
+import { testSupabaseConnection, type ConnectionTestResult } from "@/lib/connection";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -402,16 +404,73 @@ function ConnectionCard() {
   const [anonKey, setAnonKey] = useState(config && !fromEnv ? config.anonKey : "");
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"test" | "connect" | null>(null);
+  const [probe, setProbe] = useState<ConnectionTestResult | null>(null);
 
-  const handleConnect = (event: FormEvent) => {
+  // Quietly measure the saved connection once the card is on screen, so the
+  // user can see whether Supabase is answering and how fast.
+  const health = useQuery({
+    queryKey: ["dutyhub", "supabase-health", config?.url ?? "none"],
+    queryFn: async () => {
+      if (!config) throw new Error("No Supabase project is connected.");
+      return testSupabaseConnection(config);
+    },
+    enabled: Boolean(config),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const savedHealth = health.data;
+  const savedDown = Boolean(config) && (health.isError || (savedHealth && !savedHealth.ok));
+
+  const handleConnect = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
+    setProbe(null);
+
+    const normalized = normalizeSupabaseUrl(url);
+    if (!normalized) {
+      setError("Enter a valid https:// Supabase Project URL, e.g. https://your-project-ref.supabase.co.");
+      return;
+    }
+    if (anonKey.trim().length < 20) {
+      setError("Paste the project's anon (public) key.");
+      return;
+    }
+
+    setBusy("connect");
+    const outcome = await testSupabaseConnection({ url: normalized, anonKey: anonKey.trim() });
+    setProbe(outcome);
+    setBusy(null);
+
+    // Save only when the project answered and accepted the key. A missing
+    // schema is fine here — the SQL on this page creates it.
+    if (!outcome.ok) return;
+
     try {
-      saveSupabaseConfig({ url, anonKey });
+      saveSupabaseConfig({ url: normalized, anonKey: anonKey.trim() });
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the connection.");
     }
+  };
+
+  const handleTest = async () => {
+    setError(null);
+    setProbe(null);
+    const normalized = normalizeSupabaseUrl(url);
+    if (!normalized) {
+      setError("Enter a valid https:// Supabase Project URL, e.g. https://your-project-ref.supabase.co.");
+      return;
+    }
+    if (anonKey.trim().length < 20) {
+      setError("Paste the project's anon (public) key.");
+      return;
+    }
+    setBusy("test");
+    const outcome = await testSupabaseConnection({ url: normalized, anonKey: anonKey.trim() });
+    setProbe(outcome);
+    setBusy(null);
   };
 
   const handleDisconnect = () => {
@@ -439,27 +498,56 @@ function ConnectionCard() {
         <div
           className={cn(
             "flex items-start gap-3 rounded-xl border px-4 py-3 text-sm",
-            config
-              ? "border-teal-600/25 bg-teal-50/70 dark:border-teal-400/25 dark:bg-teal-400/10"
-              : "border-amber-300/70 bg-amber-50 dark:border-amber-400/25 dark:bg-amber-400/10",
+            !config && "border-amber-300/70 bg-amber-50 dark:border-amber-400/25 dark:bg-amber-400/10",
+            config && savedDown && "border-rose-300/80 bg-rose-50 dark:border-rose-400/30 dark:bg-rose-400/10",
+            config && !savedDown && "border-teal-600/25 bg-teal-50/70 dark:border-teal-400/25 dark:bg-teal-400/10",
           )}
         >
           <span
             className={cn(
               "mt-1.5 size-2.5 shrink-0 rounded-full",
-              config ? "bg-teal-600 dark:bg-teal-400" : "bg-amber-500",
+              !config && "bg-amber-500",
+              config && savedDown && "bg-rose-500",
+              config && !savedDown && "bg-teal-600 dark:bg-teal-400",
             )}
             aria-hidden
           />
           <div className="min-w-0">
             <p className="font-semibold">
-              {config ? "Connected to Supabase" : "Demo mode — data stays in this browser"}
+              {!config
+                ? "Demo mode — data stays in this browser"
+                : savedDown
+                  ? "Connected, but Supabase isn't answering"
+                  : "Connected to Supabase"}
             </p>
             <p className="mt-0.5 break-all text-muted-foreground">
               {config
                 ? `${config.url}${fromEnv ? " · set with environment variables" : ""}`
                 : "Connect a project below to share the roster and requests with your team."}
             </p>
+
+            {config && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                {health.isFetching ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    Checking response time…
+                  </span>
+                ) : savedHealth ? (
+                  <span aria-live="polite">{savedHealth.message}</span>
+                ) : health.isError ? (
+                  <span>Couldn't check the connection right now.</span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void health.refetch()}
+                  disabled={health.isFetching}
+                  className="font-medium text-foreground underline underline-offset-4 hover:no-underline disabled:opacity-50"
+                >
+                  Re-check
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -481,7 +569,11 @@ function ConnectionCard() {
                 spellCheck={false}
                 placeholder="https://your-project-ref.supabase.co"
                 value={url}
-                onChange={(event) => setUrl(event.target.value)}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setProbe(null);
+                  setError(null);
+                }}
               />
             </div>
             <div className="grid gap-2">
@@ -495,7 +587,11 @@ function ConnectionCard() {
                   placeholder="eyJhbGciOi…"
                   className="pr-11 font-mono text-xs"
                   value={anonKey}
-                  onChange={(event) => setAnonKey(event.target.value)}
+                  onChange={(event) => {
+                    setAnonKey(event.target.value);
+                    setProbe(null);
+                    setError(null);
+                  }}
                 />
                 <Button
                   type="button"
@@ -519,19 +615,54 @@ function ConnectionCard() {
               </p>
             )}
 
+            {probe && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "flex items-start gap-2 rounded-xl border px-4 py-3 text-sm",
+                  probe.ok
+                    ? probe.status === "ok"
+                      ? "border-teal-600/25 bg-teal-50/70 dark:border-teal-400/25 dark:bg-teal-400/10"
+                      : "border-amber-300/70 bg-amber-50 dark:border-amber-400/25 dark:bg-amber-400/10"
+                    : "border-rose-300/80 bg-rose-50 dark:border-rose-400/30 dark:bg-rose-400/10",
+                )}
+              >
+                {probe.ok ? (
+                  <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+                ) : (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                )}
+                <span>{probe.message}</span>
+              </p>
+            )}
+
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" className="w-fit">
-                <KeyRound aria-hidden />
-                Connect Supabase
+              <Button type="submit" className="w-fit" disabled={busy !== null}>
+                {busy === "connect" ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
+                {busy === "connect" ? "Checking connection…" : "Connect Supabase"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-fit"
+                onClick={() => void handleTest()}
+                disabled={busy !== null}
+              >
+                {busy === "test" ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCw aria-hidden />}
+                Test connection
               </Button>
               {config && (
-                <Button type="button" variant="outline" className="w-fit" onClick={handleDisconnect}>
+                <Button type="button" variant="ghost" className="w-fit" onClick={handleDisconnect}>
                   Disconnect
                 </Button>
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              The page reloads after connecting so the app can pick up the new database.
+              <span className="font-medium text-foreground">Test connection</span> asks the project for one small
+              request and reports the response time. <span className="font-medium text-foreground">Connect Supabase</span>{" "}
+              does the same check, saves the credentials and reloads the page. A project that has been idle for a
+              while can take up to a minute to wake up on the first request.
             </p>
           </form>
         )}

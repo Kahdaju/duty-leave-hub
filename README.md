@@ -75,6 +75,21 @@ See [`.env.example`](.env.example). Only the **anon** key belongs in the browser
 
 ---
 
+## If Supabase seems slow
+
+The Admin page measures the connection for you: after connecting, the **Database connection** card checks the project automatically and shows a line like *"Reachable in 320 ms — key accepted and tables found."* The **Test connection** button re-runs that check on the URL/key in the form without saving anything, so you can diagnose before connecting.
+
+Things that can make the first connection feel slow:
+
+- **Paused free projects.** Supabase pauses free projects after about a week without activity. The first request then waits while the project wakes up (up to a minute). Try again a moment later — the response time shown on the Admin page will drop.
+- **A wrong or incomplete Project URL.** It must be `https://<project-ref>.supabase.co` (Project Settings → Data API / API keys). **Test connection** reports this immediately instead of saving a dead connection.
+- **Network restrictions.** Some networks, VPNs or regions delay or block `*.supabase.co`. The test will report "No answer within 15 seconds" in that case.
+- **Schema not installed yet.** The test says so and points you to the SQL in step 2.
+
+Every data request now has a **15-second timeout**, so the pages never spin indefinitely: you get an error with the reason, and if a page has been waiting more than about 6 seconds a notice appears explaining what's happening, with a **Try again** button.
+
+The app also no longer ships the template's Nostr layer (relay connections, login storage, NIP-19 routes) — this is a Supabase-only app, so that code was removed from the shell and the bundle is much smaller.
+
 ## Demo mode
 
 When no Supabase project is connected, the app stores everything in `localStorage` under `dutyhub.demo.*` and seeds a sample roster (6 people) and two sample requests. The amber banner at the top and the Admin page make it clear that data is local only.
@@ -103,6 +118,7 @@ src/
     dates.ts        date-only helpers (UTC-safe YYYY-MM-DD math + formatting)
     rotation.ts     isDutyDate, dutyDatesInRange, nextDutyDates, defaults
     supabase.ts     client + connection config (env or localStorage)
+    connection.ts   testSupabaseConnection(): latency + reachability diagnostics
     localStore.ts   localStorage demo backend
     api.ts          unified data access (Supabase or demo)
     schemaSql.ts    schema SQL shown on the Admin page
@@ -115,6 +131,7 @@ src/
     LeaveRequestDialog.tsx     leave request form (with duty-day preview)
     RequestStatusBadge.tsx
     PersonnelFormDialog.tsx
+    SlowConnectionNote.tsx     "still waiting for the database" notice + retry
   hooks/
     useAdminAuth.ts
     useDutyData.ts             TanStack Query hooks + mutations

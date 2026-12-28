@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { PersonnelFormDialog } from "@/components/PersonnelFormDialog";
+import { SlowConnectionNote } from "@/components/SlowConnectionNote";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import {
   useDeletePersonnel,
@@ -177,6 +178,8 @@ const PersonnelPage = () => {
           <AlertDescription>{error instanceof Error ? error.message : "Please try again."}</AlertDescription>
         </Alert>
       )}
+
+      {isLoading && <SlowConnectionNote active />}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

@@ -37,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { LeaveRequestButton } from "@/components/LeaveRequestDialog";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
+import { SlowConnectionNote } from "@/components/SlowConnectionNote";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import {
   useDeleteLeaveRequest,
@@ -458,6 +459,8 @@ const RequestsPage = () => {
           <AlertDescription>{error instanceof Error ? error.message : "Please try again."}</AlertDescription>
         </Alert>
       )}
+
+      {isLoading && <SlowConnectionNote active />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div

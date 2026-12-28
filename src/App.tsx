@@ -1,15 +1,15 @@
-// NOTE: This file should normally not be modified unless you are adding a new provider.
-// To add new routes, edit the AppRouter.tsx file.
+// Providers shared by every page. Route definitions live in AppRouter.tsx.
+//
+// This app is backed by Supabase (or its local demo store) and doesn't use
+// the template's Nostr stack, so those providers are intentionally left out —
+// it keeps the bundle small and page loads fast.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHead, UnheadProvider } from '@unhead/react/client';
 import { InferSeoMetaPlugin } from 'unhead/plugins';
 import { Suspense } from 'react';
-import NostrProvider from '@/components/NostrProvider';
-import { NostrSync } from '@/components/NostrSync';
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { NostrLoginProvider } from '@nostrify/react/login';
 import { AppProvider } from '@/components/AppProvider';
 import { AdminAuthProvider } from '@/components/AdminAuthProvider';
 import { AppConfig } from '@/contexts/AppContext';
@@ -36,34 +36,25 @@ const defaultConfig: AppConfig = {
   theme: "light",
   relayMetadata: APP_RELAYS,
   blossomServerMetadata: {
-    servers: [
-      'https://blossom.ditto.pub/',
-      'https://blossom.dreamith.to/',
-      'https://blossom.primal.net/',
-    ],
+    servers: [],
     updatedAt: 0,
   },
-  useAppBlossomServers: true,
+  useAppBlossomServers: false,
 };
 
 export function App() {
   return (
     <UnheadProvider head={head}>
-      <AppProvider storageKey="nostr:app-config" defaultConfig={defaultConfig}>
+      <AppProvider storageKey="dutyhub:app-config" defaultConfig={defaultConfig}>
         <QueryClientProvider client={queryClient}>
-          <NostrLoginProvider storageKey='nostr:login'>
-            <NostrProvider>
-              <NostrSync />
-              <AdminAuthProvider>
-                <TooltipProvider>
-                  <Toaster />
-                  <Suspense>
-                    <AppRouter />
-                  </Suspense>
-                </TooltipProvider>
-              </AdminAuthProvider>
-            </NostrProvider>
-          </NostrLoginProvider>
+          <AdminAuthProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Suspense>
+                <AppRouter />
+              </Suspense>
+            </TooltipProvider>
+          </AdminAuthProvider>
         </QueryClientProvider>
       </AppProvider>
     </UnheadProvider>

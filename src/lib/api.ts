@@ -3,6 +3,9 @@
  *
  * Every call goes to Supabase when a project is connected, and to the
  * browser-local demo store otherwise. Callers never need to know which.
+ *
+ * All Supabase requests are bounded by a timeout so a slow or unreachable
+ * project surfaces a clear error instead of leaving the UI spinning forever.
  */
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { localBackend } from "./localStore";
@@ -15,8 +18,39 @@ import type {
   PersonnelInput,
 } from "./types";
 
+/** How long a single Supabase request may take before we give up. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+export const TIMEOUT_MESSAGE =
+  "Supabase didn't answer within 15 seconds. Check your internet connection — an idle free project can take up to a minute to wake up — then try again.";
+
 export function isDemoMode(): boolean {
   return !isSupabaseConfigured();
+}
+
+interface PostgrestResult {
+  data: unknown;
+  error: { message: string } | null;
+}
+
+/**
+ * Await a Supabase query/mutation, rejecting with a clear message when the
+ * project takes longer than REQUEST_TIMEOUT_MS to answer.
+ */
+async function run<T>(request: PromiseLike<PostgrestResult>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { data, error } = await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(TIMEOUT_MESSAGE)), REQUEST_TIMEOUT_MS);
+      }),
+    ]);
+    if (error) throw new Error(error.message);
+    return data as T;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function requireAdmin(): void {
@@ -34,9 +68,8 @@ function requireAdmin(): void {
 export async function fetchPersonnel(): Promise<Personnel[]> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.fetchPersonnel();
-  const { data, error } = await supabase.from("personnel").select("*").order("name");
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Personnel[];
+  const data = await run<Personnel[]>(supabase.from("personnel").select("*").order("name"));
+  return data ?? [];
 }
 
 export async function createPersonnel(input: PersonnelInput): Promise<Personnel> {
@@ -45,13 +78,13 @@ export async function createPersonnel(input: PersonnelInput): Promise<Personnel>
   const supabase = getSupabase();
   if (!supabase) return localBackend.createPersonnel({ ...input, name });
   requireAdmin();
-  const { data, error } = await supabase
-    .from("personnel")
-    .insert({ name, role: input.role?.trim() || null, active: input.active ?? true })
-    .select("*")
-    .single();
-  if (error) throw new Error(error.message);
-  return data as Personnel;
+  return run<Personnel>(
+    supabase
+      .from("personnel")
+      .insert({ name, role: input.role?.trim() || null, active: input.active ?? true })
+      .select("*")
+      .single(),
+  );
 }
 
 export async function updatePersonnel(
@@ -69,22 +102,16 @@ export async function updatePersonnel(
   }
   if (patch.role !== undefined) changes.role = patch.role?.trim() || null;
   if (patch.active !== undefined) changes.active = patch.active;
-  const { data, error } = await supabase
-    .from("personnel")
-    .update(changes)
-    .eq("id", id)
-    .select("*")
-    .single();
-  if (error) throw new Error(error.message);
-  return data as Personnel;
+  return run<Personnel>(
+    supabase.from("personnel").update(changes).eq("id", id).select("*").single(),
+  );
 }
 
 export async function deletePersonnel(id: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.deletePersonnel(id);
   requireAdmin();
-  const { error } = await supabase.from("personnel").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  await run<null>(supabase.from("personnel").delete().eq("id", id));
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,31 +121,29 @@ export async function deletePersonnel(id: string): Promise<void> {
 export async function fetchLeaveRequests(): Promise<LeaveRequest[]> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.fetchLeaveRequests();
-  const { data, error } = await supabase
-    .from("leave_requests")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as LeaveRequest[];
+  const data = await run<LeaveRequest[]>(
+    supabase.from("leave_requests").select("*").order("created_at", { ascending: false }),
+  );
+  return data ?? [];
 }
 
 export async function createLeaveRequest(input: NewLeaveRequest): Promise<LeaveRequest> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.createLeaveRequest(input);
   // Status is always forced to "pending": this is also enforced by RLS.
-  const { data, error } = await supabase
-    .from("leave_requests")
-    .insert({
-      personnel_id: input.personnel_id,
-      start_date: input.start_date,
-      end_date: input.end_date,
-      reason: input.reason?.trim() || null,
-      status: "pending",
-    })
-    .select("*")
-    .single();
-  if (error) throw new Error(error.message);
-  return data as LeaveRequest;
+  return run<LeaveRequest>(
+    supabase
+      .from("leave_requests")
+      .insert({
+        personnel_id: input.personnel_id,
+        start_date: input.start_date,
+        end_date: input.end_date,
+        reason: input.reason?.trim() || null,
+        status: "pending",
+      })
+      .select("*")
+      .single(),
+  );
 }
 
 export async function reviewLeaveRequest(
@@ -129,26 +154,25 @@ export async function reviewLeaveRequest(
   const supabase = getSupabase();
   if (!supabase) return localBackend.reviewLeaveRequest(id, status, adminNote);
   requireAdmin();
-  const { data, error } = await supabase
-    .from("leave_requests")
-    .update({
-      status,
-      admin_note: adminNote?.trim() || null,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .select("*")
-    .single();
-  if (error) throw new Error(error.message);
-  return data as LeaveRequest;
+  return run<LeaveRequest>(
+    supabase
+      .from("leave_requests")
+      .update({
+        status,
+        admin_note: adminNote?.trim() || null,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select("*")
+      .single(),
+  );
 }
 
 export async function deleteLeaveRequest(id: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.deleteLeaveRequest(id);
   requireAdmin();
-  const { error } = await supabase.from("leave_requests").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  await run<null>(supabase.from("leave_requests").delete().eq("id", id));
 }
 
 /* ------------------------------------------------------------------ */
@@ -178,13 +202,14 @@ export async function fetchRotation(): Promise<RotationSettings> {
       return DEFAULT_ROTATION;
     }
   }
-  const { data, error } = await supabase
-    .from("rotation_settings")
-    .select("anchor_date, on_days, off_days")
-    .eq("id", 1)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return normalizeRotation(data as Partial<RotationSettings> | null);
+  const data = await run<Partial<RotationSettings> | null>(
+    supabase
+      .from("rotation_settings")
+      .select("anchor_date, on_days, off_days")
+      .eq("id", 1)
+      .maybeSingle(),
+  );
+  return normalizeRotation(data);
 }
 
 export async function updateRotation(settings: RotationSettings): Promise<RotationSettings> {
@@ -195,11 +220,12 @@ export async function updateRotation(settings: RotationSettings): Promise<Rotati
     return next;
   }
   requireAdmin();
-  const { data, error } = await supabase
-    .from("rotation_settings")
-    .upsert({ id: 1, ...next, updated_at: new Date().toISOString() })
-    .select("anchor_date, on_days, off_days")
-    .single();
-  if (error) throw new Error(error.message);
-  return normalizeRotation(data as Partial<RotationSettings>);
+  const data = await run<Partial<RotationSettings>>(
+    supabase
+      .from("rotation_settings")
+      .upsert({ id: 1, ...next, updated_at: new Date().toISOString() })
+      .select("anchor_date, on_days, off_days")
+      .single(),
+  );
+  return normalizeRotation(data);
 }

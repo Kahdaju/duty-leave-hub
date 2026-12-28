@@ -4,6 +4,28 @@ import { getSupabase } from "@/lib/supabase";
 
 const DEMO_ADMIN_KEY = "dutyhub.demo-admin";
 
+const AUTH_TIMEOUT_MS = 15_000;
+
+/** Reject if a Supabase Auth call takes longer than AUTH_TIMEOUT_MS. */
+function withAuthTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("Supabase didn't answer within 15 seconds. Check your connection and try again.")),
+      AUTH_TIMEOUT_MS,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error("Sign-in failed. Please try again."));
+      },
+    );
+  });
+}
+
 /**
  * Tracks admin rights.
  *
@@ -53,6 +75,14 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     };
   }, [supabase]);
 
+  // Never let a stalled session restore keep the UI in limbo: after a short
+  // grace period treat the visitor as a guest and let them carry on.
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => setReady(true), 4000);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
   const signIn = useCallback(
     async (emailInput: string, password: string) => {
       if (!supabase) {
@@ -64,10 +94,12 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      const { error } = await supabase.auth.signInWithPassword({
-        email: emailInput.trim(),
-        password,
-      });
+      const { error } = await withAuthTimeout(
+        supabase.auth.signInWithPassword({
+          email: emailInput.trim(),
+          password,
+        }),
+      );
       if (error) throw new Error(error.message);
     },
     [supabase],
@@ -83,7 +115,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    const { error } = await supabase.auth.signOut();
+    const { error } = await withAuthTimeout(supabase.auth.signOut());
     if (error) throw new Error(error.message);
   }, [supabase]);
 

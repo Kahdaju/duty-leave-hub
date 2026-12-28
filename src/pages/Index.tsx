@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DutyCalendar } from "@/components/DutyCalendar";
 import { LeaveRequestButton } from "@/components/LeaveRequestDialog";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
+import { SlowConnectionNote } from "@/components/SlowConnectionNote";
 import { useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
 import {
   dayOfMonth,
@@ -238,6 +239,8 @@ const Index = () => {
           </AlertDescription>
         </Alert>
       )}
+
+      {isLoading && <SlowConnectionNote active />}
 
       {/* Stats ----------------------------------------------------------- */}
       <section aria-label="At a glance" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
