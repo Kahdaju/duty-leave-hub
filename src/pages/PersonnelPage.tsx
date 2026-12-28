@@ -12,8 +12,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DbErrorAlert } from "@/components/DbErrorAlert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -135,6 +135,7 @@ const PersonnelPage = () => {
   };
 
   const isLoading = personnelQuery.isLoading || requestsQuery.isLoading || rotationQuery.isLoading;
+  const isFetching = personnelQuery.isFetching || requestsQuery.isFetching || rotationQuery.isFetching;
   const error = personnelQuery.error ?? requestsQuery.error ?? rotationQuery.error;
   const activeCount = personnel.filter((p) => p.active).length;
 
@@ -173,13 +174,13 @@ const PersonnelPage = () => {
       )}
 
       {error && (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load the roster</AlertTitle>
-          <AlertDescription>{error instanceof Error ? error.message : "Please try again."}</AlertDescription>
-        </Alert>
+        <DbErrorAlert
+          title="Could not load the roster"
+          message={error instanceof Error ? error.message : null}
+        />
       )}
 
-      {isLoading && <SlowConnectionNote active />}
+      <SlowConnectionNote active={isLoading || isFetching} />
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

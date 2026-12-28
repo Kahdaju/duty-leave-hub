@@ -83,10 +83,11 @@ Things that can make the first connection feel slow:
 
 - **Paused free projects.** Supabase pauses free projects after about a week without activity. The first request then waits while the project wakes up (up to a minute). Try again a moment later — the response time shown on the Admin page will drop.
 - **A wrong or incomplete Project URL.** It must be `https://<project-ref>.supabase.co` (Project Settings → Data API / API keys). **Test connection** reports this immediately instead of saving a dead connection.
-- **Network restrictions.** Some networks, VPNs or regions delay or block `*.supabase.co`. The test will report "No answer within 15 seconds" in that case.
-- **Schema not installed yet.** The test says so and points you to the SQL in step 2.
+- **Network restrictions.** Some networks, VPNs or regions delay or block `*.supabase.co`. The test will report "No answer within 10 seconds" in that case.
 
-Every data request now has a **15-second timeout**, so the pages never spin indefinitely: you get an error with the reason, and if a page has been waiting more than about 6 seconds a notice appears explaining what's happening, with a **Try again** button.
+Every data request has a **10-second timeout**, and failed queries are **not retried automatically** (React Query's default retry-with-backoff would multiply the wait several times over). So the worst case is a single ~10-second wait before you see an error with the reason and a **Try again** button — never a long spinner. If a page has been waiting more than about 6 seconds, a notice appears explaining what's happening, also with **Try again**.
+
+If the test fails but you want to keep the credentials anyway (for example a paused project that is still waking up), use **Save anyway** — the app will keep trying on each page and tell you if it still can't reach Supabase. **Disconnect** on the Admin page always takes you back to demo mode.
 
 The app also no longer ships the template's Nostr layer (relay connections, login storage, NIP-19 routes) — this is a Supabase-only app, so that code was removed from the shell and the bundle is much smaller.
 

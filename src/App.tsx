@@ -28,6 +28,10 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: 60000, // 1 minute
       gcTime: Infinity,
+      // Fail once, fast, and show the reason. The default is 3 retries with
+      // backoff, which (combined with the request timeout) could leave a page
+      // loading for well over a minute when Supabase is slow or unreachable.
+      retry: false,
     },
   },
 });

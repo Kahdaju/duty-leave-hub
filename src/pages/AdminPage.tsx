@@ -473,6 +473,26 @@ function ConnectionCard() {
     setBusy(null);
   };
 
+  /** Save the credentials without a successful test (e.g. while a paused project wakes up). */
+  const handleSaveAnyway = () => {
+    setError(null);
+    const normalized = normalizeSupabaseUrl(url);
+    if (!normalized) {
+      setError("Enter a valid https:// Supabase Project URL, e.g. https://your-project-ref.supabase.co.");
+      return;
+    }
+    if (anonKey.trim().length < 20) {
+      setError("Paste the project's anon (public) key.");
+      return;
+    }
+    try {
+      saveSupabaseConfig({ url: normalized, anonKey: anonKey.trim() });
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the connection.");
+    }
+  };
+
   const handleDisconnect = () => {
     clearSupabaseConfig();
     window.location.reload();
@@ -637,6 +657,24 @@ function ConnectionCard() {
               </p>
             )}
 
+            {probe && !probe.ok && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSaveAnyway}
+                  disabled={busy !== null}
+                >
+                  Save anyway
+                </Button>
+                <span className="max-w-md text-xs text-muted-foreground">
+                  Saves the URL and key and reloads. Use this when the project is paused or your network is slow —
+                  the app will keep trying, and each page tells you if it still can't reach Supabase.
+                </span>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" className="w-fit" disabled={busy !== null}>
                 {busy === "connect" ? <Loader2 className="animate-spin" aria-hidden /> : <KeyRound aria-hidden />}
@@ -660,9 +698,10 @@ function ConnectionCard() {
             </div>
             <p className="text-xs text-muted-foreground">
               <span className="font-medium text-foreground">Test connection</span> asks the project for one small
-              request and reports the response time. <span className="font-medium text-foreground">Connect Supabase</span>{" "}
-              does the same check, saves the credentials and reloads the page. A project that has been idle for a
-              while can take up to a minute to wake up on the first request.
+              request and reports the response time (it waits up to 10 seconds).{" "}
+              <span className="font-medium text-foreground">Connect Supabase</span> does the same check, saves the
+              credentials and reloads the page. A project that has been idle for a while can take up to a minute to
+              wake up on the first request.
             </p>
           </form>
         )}

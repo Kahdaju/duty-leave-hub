@@ -19,10 +19,10 @@ import type {
 } from "./types";
 
 /** How long a single Supabase request may take before we give up. */
-export const REQUEST_TIMEOUT_MS = 15_000;
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 export const TIMEOUT_MESSAGE =
-  "Supabase didn't answer within 15 seconds. Check your internet connection — an idle free project can take up to a minute to wake up — then try again.";
+  "Supabase didn't answer within 10 seconds. Check your internet connection — an idle free project can take up to a minute to wake up — then press Try again.";
 
 export function isDemoMode(): boolean {
   return !isSupabaseConfigured();

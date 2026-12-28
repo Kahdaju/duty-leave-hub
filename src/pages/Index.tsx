@@ -12,8 +12,8 @@ import {
   UserRoundCheck,
   Users,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DbErrorAlert } from "@/components/DbErrorAlert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DutyCalendar } from "@/components/DutyCalendar";
@@ -138,6 +138,7 @@ const Index = () => {
   }, [requests, today, rotation]);
 
   const isLoading = personnelQuery.isLoading || requestsQuery.isLoading || rotationQuery.isLoading;
+  const isFetching = personnelQuery.isFetching || requestsQuery.isFetching || rotationQuery.isFetching;
   const error = personnelQuery.error ?? requestsQuery.error ?? rotationQuery.error;
 
   return (
@@ -232,15 +233,13 @@ const Index = () => {
       </section>
 
       {error && (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load the schedule</AlertTitle>
-          <AlertDescription>
-            {error instanceof Error ? error.message : "Please try again in a moment."}
-          </AlertDescription>
-        </Alert>
+        <DbErrorAlert
+          title="Could not load the schedule"
+          message={error instanceof Error ? error.message : null}
+        />
       )}
 
-      {isLoading && <SlowConnectionNote active />}
+      <SlowConnectionNote active={isLoading || isFetching} />
 
       {/* Stats ----------------------------------------------------------- */}
       <section aria-label="At a glance" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">

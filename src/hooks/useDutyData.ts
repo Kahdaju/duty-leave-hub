@@ -23,12 +23,21 @@ export const queryKeys = {
 /** Shared data refreshes quietly in the background so teams stay in sync. */
 const REFRESH_MS = 60_000;
 
+/**
+ * Keep polling while things work, but stop once a fetch has failed — otherwise
+ * a dead connection would keep firing timed-out requests every minute. A
+ * successful retry (e.g. "Try again") restarts the polling.
+ */
+const refreshUnlessFailing = (query: { state: { status: string } }) =>
+  query.state.status === "error" ? false : REFRESH_MS;
+
 export function usePersonnel() {
   return useQuery({
     queryKey: queryKeys.personnel,
     queryFn: fetchPersonnel,
     staleTime: 30_000,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: refreshUnlessFailing,
+    retry: false,
   });
 }
 
@@ -37,7 +46,8 @@ export function useLeaveRequests() {
     queryKey: queryKeys.leaveRequests,
     queryFn: fetchLeaveRequests,
     staleTime: 30_000,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: refreshUnlessFailing,
+    retry: false,
   });
 }
 
@@ -46,6 +56,7 @@ export function useRotation() {
     queryKey: queryKeys.rotation,
     queryFn: fetchRotation,
     staleTime: 60_000,
+    retry: false,
   });
 }
 

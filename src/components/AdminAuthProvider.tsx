@@ -4,13 +4,13 @@ import { getSupabase } from "@/lib/supabase";
 
 const DEMO_ADMIN_KEY = "dutyhub.demo-admin";
 
-const AUTH_TIMEOUT_MS = 15_000;
+const AUTH_TIMEOUT_MS = 10_000;
 
 /** Reject if a Supabase Auth call takes longer than AUTH_TIMEOUT_MS. */
 function withAuthTimeout<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error("Supabase didn't answer within 15 seconds. Check your connection and try again.")),
+      () => reject(new Error("Supabase didn't answer within 10 seconds. Check your connection and try again.")),
       AUTH_TIMEOUT_MS,
     );
     promise.then(

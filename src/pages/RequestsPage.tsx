@@ -20,8 +20,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DbErrorAlert } from "@/components/DbErrorAlert";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
@@ -422,6 +422,7 @@ const RequestsPage = () => {
   }, [searched, filter]);
 
   const isLoading = personnelQuery.isLoading || requestsQuery.isLoading || rotationQuery.isLoading;
+  const isFetching = personnelQuery.isFetching || requestsQuery.isFetching || rotationQuery.isFetching;
   const error = personnelQuery.error ?? requestsQuery.error ?? rotationQuery.error;
 
   return (
@@ -454,13 +455,13 @@ const RequestsPage = () => {
       )}
 
       {error && (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load requests</AlertTitle>
-          <AlertDescription>{error instanceof Error ? error.message : "Please try again."}</AlertDescription>
-        </Alert>
+        <DbErrorAlert
+          title="Could not load requests"
+          message={error instanceof Error ? error.message : null}
+        />
       )}
 
-      {isLoading && <SlowConnectionNote active />}
+      <SlowConnectionNote active={isLoading || isFetching} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
