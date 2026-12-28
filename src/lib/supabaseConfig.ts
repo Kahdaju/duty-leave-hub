@@ -14,5 +14,5 @@
  */
 export const BUILT_IN_SUPABASE: { url: string; anonKey: string } = {
   url: "https://qtpouvrxxueslmyswffi.supabase.co",
-  anonKey: "sb_publishable_YlNvP8GwM4mEobYZQ3szQ_Zuoeqiot",
+  anonKey: "sb_publishable_YlN-vP8GwM4mEobYZQ3szQ_Zuoeqiot",
 };
