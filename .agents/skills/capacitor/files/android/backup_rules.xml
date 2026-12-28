@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android Auto Backup rules (Android 11 and below).
+
+    The WebView's data (localStorage, IndexedDB, Cache Storage, cookies) is in
+    app_webview/ at the root of the app's data directory, not under files/, so
+    it takes domain="root". Left in, a Google Drive backup carries everything
+    the web app keeps on the device.
+
+    Keystore entries used by capacitor-secure-storage-plugin are never backed
+    up, but the plugin's SharedPreferences (`cap_sec`) are excluded too: if
+    Keystore setup fails, it falls back to storing values there as plain
+    base64.
+
+    See: https://developer.android.com/guide/topics/data/autobackup
+-->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/" />
+    <exclude domain="sharedpref" path="cap_sec.xml" />
+</full-backup-content>
