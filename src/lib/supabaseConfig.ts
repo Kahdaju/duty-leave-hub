@@ -6,19 +6,21 @@
  * builds that don't inline environment variables, such as Shakespeare's
  * in-browser build.
  *
- * Only the PUBLIC key belongs here (the legacy "anon" JWT, or the newer
- * "publishable" key). It is a public identifier that ships to every browser —
- * it is not a secret, and it is expected to be readable in the built
- * JavaScript. Access is controlled by the row level security policies in
- * `supabase/schema.sql`. Never put a secret / `service_role` key in this file.
+ * The key below is the project's PUBLISHABLE key (`sb_publishable_…`) — the
+ * replacement for the legacy `anon` key, and the one Supabase recommends from
+ * its new API keys:
+ * https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys
+ * It carries exactly the same low privileges as the anon key, so the row level
+ * security policies in `supabase/schema.sql` behave the same. `src/lib/supabase.ts`
+ * passes it straight to `createClient(...)`, as the migration guide describes.
  *
- * Note: the publishable key for this project (`sb_publishable_…`) was rejected
- * by Supabase's API gateway with "Invalid API key" (checked 29 Dec 2026), so
- * the project's legacy "anon" key is used here instead. If you rotate keys,
- * replace the value below, run `npm run build`, and commit.
+ * It is a public identifier that ships to every browser — not a secret, and
+ * expected to be readable in the built JavaScript. Never put a secret /
+ * `service_role` / `sb_secret_…` key in this file. When copying a publishable
+ * key, copy it with the dashboard's copy button: it contains a hyphen that is
+ * easy to miss when typing it by hand.
  */
 export const BUILT_IN_SUPABASE: { url: string; anonKey: string } = {
   url: "https://qtpouvrxxueslmyswffi.supabase.co",
-  anonKey:
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF0cG91dnJ4eHVlc2xteXN3ZmZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0NzAzMjIsImV4cCI6MjExNDA0NjMyMn0.kyXpaASbwE2NAN16rANkq9xUSxF_Rw8iROeqCQYB79Q",
+  anonKey: "sb_publishable_YlN-vP8GwM4mEobYZQ3szQ_Zuoeqiot",
 };

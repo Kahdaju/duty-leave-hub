@@ -77,7 +77,7 @@ The real enforcement is in Supabase, not in the UI: **row level security** in [`
 
 The Supabase URL and the **publishable** key are part of the build — there is nothing to enter in the app:
 
-- **`src/lib/supabaseConfig.ts`** holds this deployment's built-in values. The app is in-browser-built (Shakespeare), which doesn't inline `.env` files, so the built-in file is what makes the deployed site connect automatically for every visitor.
+- **`src/lib/supabaseConfig.ts`** holds this deployment's built-in values — the project URL and its **publishable key** (`sb_publishable_…`, the replacement for the legacy `anon` key; see [Migrating to publishable and secret API keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)). The app is in-browser-built (Shakespeare), which doesn't inline `.env` files, so the built-in file is what makes the deployed site connect automatically for every visitor. `createClient(url, publishableKey)` works with the publishable key unchanged — the same low privileges as the anon key.
 - **`VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`** take precedence when the app is built with Vite or a host that sets environment variables (see [`.env.example`](.env.example); `.env` is gitignored).
 
 Only the **publishable (anon) key** belongs in either place. It is a public identifier: it is sent with every browser request and is readable in the built JavaScript. That is expected — it does not grant any privileged access. What protects the data is the row-level security in the schema plus keeping public sign-ups off. **Never** put the `service_role` / `sb_secret_…` key in the app, and never commit it.
@@ -96,7 +96,7 @@ If neither source yields a valid URL and key, the app stores everything in `loca
 - Nothing polls in the background; data is fetched when a page needs it and again after any change.
 - If a page has been waiting more than about 6 seconds, a notice explains what is going on, also with **Try again**.
 - **Paused free projects.** Supabase pauses free projects after about a week without activity; the first request then waits while the project wakes up (up to a minute). Press **Try again** a moment later.
-- **"Invalid API key"** means the publishable key doesn't match the project URL — re-copy both from Supabase (Project Settings → Data API / API keys) into `src/lib/supabaseConfig.ts` and rebuild.
+- **"Invalid API key"** means the key doesn't match the project URL. Re-copy both from Supabase (Project Settings → Data API for the URL, API keys → *Publishable and secret API keys* for the publishable key) into `src/lib/supabaseConfig.ts` and rebuild. Copy publishable keys with the dashboard's copy button — they contain a hyphen that is easy to miss when typed by hand.
 
 ---
 
