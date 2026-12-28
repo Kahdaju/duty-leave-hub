@@ -33,7 +33,7 @@ The anchor date and the on/off day counts live in `rotation_settings` and can be
 | `/` | Duty calendar (duty days shaded, leave badges, pending dots), today/next-duty summary, upcoming duty days, and a **Request leave** button. Pick any day to see who is on leave. |
 | `/requests` | All requests with status filters and search. Guests can submit requests; admins get **Approve / Reject / Delete** actions and the review note. |
 | `/personnel` | The roster with each person's upcoming approved leave and pending count. Admins can add, edit, deactivate or delete people. |
-| `/admin` | Admin sign-in, rotation settings, Supabase connection, the setup guide with copyable SQL, and demo-data reset (demo mode only). |
+| `/admin` | Admin sign-in. Until Supabase is connected it also holds the connection form, the setup guide with copyable SQL and demo-data reset (so the first connection can be made). Once connected, **only signed-in admins** see the rotation settings, connection details and setup guide — guests get just the sign-in card (plus a "Reset the connection on this device" escape hatch). |
 
 ---
 
@@ -61,6 +61,12 @@ In Supabase these rules are enforced by **row level security** on every table �
    - Row level security policies for all three tables
 3. **Create an admin user.** **Authentication → Users → Add user**, enter an email and password. Then in **Authentication → Sign In / Providers** turn off *Allow new users to sign up* so only accounts you create can sign in.
 4. **Connect the app.** Copy the **Project URL** and the **anon (public) key** from **Project Settings → API keys** into the connection card on the **Admin** page and press **Connect Supabase**. The page reloads and switches from demo mode to Supabase.
+
+### What the Admin tab shows
+
+- **Before Supabase is connected (demo mode):** everything — the connection form, the setup guide (expanded) and demo data reset — because that's where the first connection is made.
+- **After it's connected:** signed-in admins see the sign-in card, rotation settings, the connection card (with **Check connection**, **Test connection** and **Disconnect**) and a collapsed setup guide. Guests see only the admin sign-in card. No project URL, key fields, SQL or settings are shown to guests.
+- The sign-in card also offers **Reset the connection on this device**, which clears a locally saved connection (never environment-variable credentials) so a broken project can't lock the app.
 
 ### Alternative: environment variables
 

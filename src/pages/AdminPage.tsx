@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useRotation, useUpdateRotation } from "@/hooks/useDutyData";
 import { useToast } from "@/hooks/useToast";
@@ -195,6 +196,32 @@ function AdminAccessCard() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * Escape hatch for the guest view: clears the connection saved in this browser
+ * (never environment-variable credentials) so a broken project can't lock the
+ * app out.
+ */
+function ResetConnectionLink() {
+  if (hasEnvSupabaseConfig()) return null;
+
+  return (
+    <p className="text-center text-xs text-muted-foreground">
+      Can&apos;t sign in?{" "}
+      <button
+        type="button"
+        className="font-medium text-foreground underline underline-offset-4 hover:no-underline"
+        onClick={() => {
+          clearSupabaseConfig();
+          window.location.reload();
+        }}
+      >
+        Reset the connection on this device
+      </button>{" "}
+      and set it up again.
+    </p>
   );
 }
 
@@ -542,7 +569,9 @@ function ConnectionCard() {
             </p>
             <p className="mt-0.5 break-all text-muted-foreground">
               {config
-                ? `${config.url}${fromEnv ? " · set with environment variables" : ""}`
+                ? fromEnv
+                  ? "Credentials come from the build's environment (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY)."
+                  : config.url
                 : "Connect a project below to share the roster and requests with your team."}
             </p>
 
@@ -573,9 +602,9 @@ function ConnectionCard() {
 
         {fromEnv ? (
           <p className="text-sm text-muted-foreground">
-            This build is connected through <code className="rounded bg-muted px-1">VITE_SUPABASE_URL</code> and{" "}
-            <code className="rounded bg-muted px-1">VITE_SUPABASE_ANON_KEY</code>. Change those environment
-            variables to point at a different project.
+            This build is connected to Supabase through the project's environment variables, so there is nothing
+            to paste here. Change <code className="rounded bg-muted px-1">VITE_SUPABASE_URL</code> or{" "}
+            <code className="rounded bg-muted px-1">VITE_SUPABASE_ANON_KEY</code> to point at a different project.
           </p>
         ) : (
           <form onSubmit={handleConnect} noValidate className="grid gap-4">
@@ -714,9 +743,10 @@ function ConnectionCard() {
 /* Setup guide + schema                                                */
 /* ------------------------------------------------------------------ */
 
-function SetupCard() {
+function SetupCard({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   const handleCopy = async () => {
     try {
@@ -748,26 +778,40 @@ function SetupCard() {
     },
     {
       title: "Connect this app",
-      body: "Copy the Project URL and the anon (public) key from Project Settings → API keys into the connection card above. The page reloads and the app switches from demo mode to Supabase.",
+      body: "Copy the Project URL and the anon (public) key from Project Settings → API keys into the connection card above, or set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in the project's environment. The page reloads and the app switches from demo mode to Supabase.",
     },
   ];
 
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-xl bg-secondary text-secondary-foreground">
-            <Database className="size-5" aria-hidden />
-          </span>
-          <div>
-            <CardTitle>Supabase setup</CardTitle>
-            <CardDescription>
-              Four steps, about five minutes. The app is usable in demo mode until then.
-            </CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-xl bg-secondary text-secondary-foreground">
+              <Database className="size-5" aria-hidden />
+            </span>
+            <div>
+              <CardTitle>Supabase setup</CardTitle>
+              <CardDescription>
+                {defaultOpen
+                  ? "Four steps, about five minutes. The app is usable in demo mode until then."
+                  : "The four steps used to create and protect the database, kept for reference."}
+              </CardDescription>
+            </div>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={open}
+            aria-controls="supabase-setup-body"
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Hide setup guide" : "Show setup guide"}
+          </Button>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-6">
+      {open && (
+      <CardContent id="supabase-setup-body" className="grid gap-6">
         <ol className="grid gap-4">
           {steps.map((step, index) => (
             <li key={step.title} className="flex gap-3">
@@ -799,6 +843,7 @@ function SetupCard() {
           </pre>
         </div>
       </CardContent>
+      )}
     </Card>
   );
 }
@@ -868,7 +913,15 @@ const AdminPage = () => {
       "Admin sign in, rotation settings and Supabase connection for Duty Leave Hub.",
   });
 
-  const { mode } = useAdminAuth();
+  const { mode, isAdmin, ready } = useAdminAuth();
+
+  /*
+   * Until Supabase is connected, the setup tools stay reachable so the first
+   * connection can be made. Once the app is connected, only a signed-in admin
+   * sees the settings, connection details and setup guide — everyone else just
+   * gets the sign-in card.
+   */
+  const showSettings = mode === "demo" || (ready && isAdmin);
 
   return (
     <div className="grid gap-8">
@@ -878,23 +931,37 @@ const AdminPage = () => {
         </p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Admin &amp; settings</h1>
         <p className="mt-2 max-w-2xl text-muted-foreground">
-          Sign in to edit personnel and review requests, tune the duty rotation, and connect the Supabase
-          database that stores everything.
+          {showSettings
+            ? "Sign in to edit personnel and review requests, tune the duty rotation, and manage the database connection."
+            : "Sign in with your admin account to edit personnel, review leave requests and change the rotation."}
         </p>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        <div className="grid gap-6">
+      {!showSettings && !ready ? (
+        <div className="grid max-w-xl gap-4">
+          <Skeleton className="h-56 rounded-xl" />
+        </div>
+      ) : !showSettings ? (
+        <div className="grid max-w-xl gap-4">
           <AdminAccessCard />
-          <RotationCard />
+          <ResetConnectionLink />
         </div>
-        <div className="grid gap-6">
-          <ConnectionCard />
-          {mode === "demo" && <DemoDataCard />}
-        </div>
-      </div>
+      ) : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+            <div className="grid gap-6">
+              <AdminAccessCard />
+              <RotationCard />
+            </div>
+            <div className="grid gap-6">
+              <ConnectionCard />
+              {mode === "demo" && <DemoDataCard />}
+            </div>
+          </div>
 
-      <SetupCard />
+          <SetupCard defaultOpen={mode === "demo"} />
+        </>
+      )}
     </div>
   );
 };
