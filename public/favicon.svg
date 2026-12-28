@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Duty Leave Hub">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6" />
+      <stop offset="1" stop-color="#075985" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#g)" />
+  <path d="M32 12l14 5v12c0 9.2-5.9 17.2-14 20-8.1-2.8-14-10.8-14-20V17l14-5z" fill="#ffffff" fill-opacity="0.95" />
+  <path d="M25.5 32.5l4.5 4.5 9-9.5" fill="none" stroke="#0f766e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

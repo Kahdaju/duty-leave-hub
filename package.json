@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "@daypicker/react": "^10.0.2",
+    "@fontsource-variable/inter": "^6.0.1",
     "@nostrify/nostrify": "^0.55.1",
     "@nostrify/react": "^0.6.8",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.108.4",
     "@unhead/react": "^3.5.4",
     "buffer": "^6.0.3",

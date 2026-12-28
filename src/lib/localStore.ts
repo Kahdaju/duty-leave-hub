@@ -1,0 +1,187 @@
+/**
+ * Local demo backend.
+ *
+ * When no Supabase project is connected the app stores everything in this
+ * browser's localStorage so it remains fully usable for trying it out. Data
+ * lives only on this device and is never synced.
+ */
+import type { LeaveRequest, LeaveStatus, NewLeaveRequest, Personnel, PersonnelInput } from "./types";
+
+const PERSONNEL_KEY = "dutyhub.demo.personnel";
+const REQUESTS_KEY = "dutyhub.demo.requests";
+
+function read<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function write<T>(key: string, value: T[]): void {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function uid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function seedIfEmpty(): void {
+  if (localStorage.getItem(PERSONNEL_KEY) === null) {
+    const now = new Date().toISOString();
+    const people: Personnel[] = [
+      "Alex Rivera|Team Lead",
+      "Priya Nair|Senior Operator",
+      "Daniel Okafor|Operator",
+      "Mei Tanaka|Operator",
+      "Sofia Almeida|Dispatcher",
+      "Jonas Berg|Operator",
+    ].map((entry) => {
+      const [name, role] = entry.split("|");
+      return { id: uid(), name, role, active: true, created_at: now };
+    });
+    write(PERSONNEL_KEY, people);
+
+    const requests: LeaveRequest[] = [
+      {
+        id: uid(),
+        personnel_id: people[0].id,
+        start_date: "2027-01-05",
+        end_date: "2027-01-05",
+        reason: "Family event",
+        status: "pending",
+        admin_note: null,
+        created_at: now,
+        reviewed_at: null,
+      },
+      {
+        id: uid(),
+        personnel_id: people[1].id,
+        start_date: "2027-01-02",
+        end_date: "2027-01-02",
+        reason: "Medical appointment",
+        status: "approved",
+        admin_note: "Cover arranged.",
+        created_at: now,
+        reviewed_at: now,
+      },
+    ];
+    write(REQUESTS_KEY, requests);
+  }
+}
+
+function sortByName(people: Personnel[]): Personnel[] {
+  return [...people].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function sortByDate(requests: LeaveRequest[]): LeaveRequest[] {
+  return [...requests].sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export const localBackend = {
+  isConfigured: true,
+
+  async fetchPersonnel(): Promise<Personnel[]> {
+    seedIfEmpty();
+    return sortByName(read<Personnel>(PERSONNEL_KEY));
+  },
+
+  async createPersonnel(input: PersonnelInput): Promise<Personnel> {
+    seedIfEmpty();
+    const people = read<Personnel>(PERSONNEL_KEY);
+    const person: Personnel = {
+      id: uid(),
+      name: input.name.trim(),
+      role: input.role?.trim() || null,
+      active: input.active ?? true,
+      created_at: new Date().toISOString(),
+    };
+    write(PERSONNEL_KEY, [...people, person]);
+    return person;
+  },
+
+  async updatePersonnel(id: string, patch: Partial<PersonnelInput>): Promise<Personnel> {
+    const people = read<Personnel>(PERSONNEL_KEY);
+    const index = people.findIndex((p) => p.id === id);
+    if (index === -1) throw new Error("Personnel member not found.");
+    const updated: Personnel = {
+      ...people[index],
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.role !== undefined ? { role: patch.role?.trim() || null } : {}),
+      ...(patch.active !== undefined ? { active: patch.active } : {}),
+    };
+    people[index] = updated;
+    write(PERSONNEL_KEY, people);
+    return updated;
+  },
+
+  async deletePersonnel(id: string): Promise<void> {
+    write(
+      PERSONNEL_KEY,
+      read<Personnel>(PERSONNEL_KEY).filter((p) => p.id !== id),
+    );
+    write(
+      REQUESTS_KEY,
+      read<LeaveRequest>(REQUESTS_KEY).filter((r) => r.personnel_id !== id),
+    );
+  },
+
+  async fetchLeaveRequests(): Promise<LeaveRequest[]> {
+    seedIfEmpty();
+    return sortByDate(read<LeaveRequest>(REQUESTS_KEY));
+  },
+
+  async createLeaveRequest(input: NewLeaveRequest): Promise<LeaveRequest> {
+    seedIfEmpty();
+    const requests = read<LeaveRequest>(REQUESTS_KEY);
+    const request: LeaveRequest = {
+      id: uid(),
+      personnel_id: input.personnel_id,
+      start_date: input.start_date,
+      end_date: input.end_date,
+      reason: input.reason?.trim() || null,
+      status: "pending",
+      admin_note: null,
+      created_at: new Date().toISOString(),
+      reviewed_at: null,
+    };
+    write(REQUESTS_KEY, [...requests, request]);
+    return request;
+  },
+
+  async reviewLeaveRequest(
+    id: string,
+    status: Exclude<LeaveStatus, "pending">,
+    adminNote: string | null,
+  ): Promise<LeaveRequest> {
+    const requests = read<LeaveRequest>(REQUESTS_KEY);
+    const index = requests.findIndex((r) => r.id === id);
+    if (index === -1) throw new Error("Leave request not found.");
+    const updated: LeaveRequest = {
+      ...requests[index],
+      status,
+      admin_note: adminNote?.trim() || null,
+      reviewed_at: new Date().toISOString(),
+    };
+    requests[index] = updated;
+    write(REQUESTS_KEY, requests);
+    return updated;
+  },
+
+  async deleteLeaveRequest(id: string): Promise<void> {
+    write(
+      REQUESTS_KEY,
+      read<LeaveRequest>(REQUESTS_KEY).filter((r) => r.id !== id),
+    );
+  },
+
+  resetDemoData(): void {
+    localStorage.removeItem(PERSONNEL_KEY);
+    localStorage.removeItem(REQUESTS_KEY);
+    seedIfEmpty();
+  },
+};
