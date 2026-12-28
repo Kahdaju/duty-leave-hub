@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateLong, formatMonthTitle, monthGrid, todayString } from "@/lib/dates";
 import { isDutyDate, type RotationSettings } from "@/lib/rotation";
+import { getPublicHoliday } from "@/lib/sgHolidays";
 import type { LeaveRequest, Personnel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -125,10 +126,12 @@ export function DutyCalendar({
           const dayNumber = Number(date.slice(8, 10));
           const approvedCount = info?.approved.length ?? 0;
           const pendingCount = info?.pending.length ?? 0;
+          const holiday = getPublicHoliday(date);
 
           const labelParts = [formatDateLong(date)];
           if (isToday) labelParts.push("today");
           labelParts.push(duty ? "duty day" : "off duty");
+          if (holiday) labelParts.push(`Singapore public holiday: ${holiday.name}`);
           if (duty && approvedCount > 0) {
             labelParts.push(`${approvedCount} on approved leave`);
           }
@@ -148,7 +151,10 @@ export function DutyCalendar({
                 inMonth ? "border-border/70" : "border-transparent",
                 duty
                   ? "border-teal-600/25 bg-gradient-to-br from-teal-50 to-sky-50 hover:from-teal-100 hover:to-sky-100 dark:border-teal-300/20 dark:from-teal-400/15 dark:to-sky-400/10 dark:hover:from-teal-400/25 dark:hover:to-sky-400/15"
-                  : "bg-muted/30 hover:bg-muted/60",
+                  : holiday
+                    ? "bg-rose-50 hover:bg-rose-100 dark:bg-rose-400/10 dark:hover:bg-rose-400/15"
+                    : "bg-muted/30 hover:bg-muted/60",
+                holiday && "border-rose-400/80",
                 isPast && !duty && "opacity-60",
                 isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
               )}
@@ -163,6 +169,27 @@ export function DutyCalendar({
               >
                 {dayNumber}
               </span>
+
+              {holiday && (
+                <>
+                  <span
+                    className={cn(
+                      "absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500 sm:hidden",
+                      !inMonth && "opacity-50",
+                    )}
+                    aria-hidden
+                  />
+                  <span
+                    className={cn(
+                      "absolute top-1 right-1 hidden rounded-sm bg-rose-500 px-1 text-[8px] leading-[13px] font-bold tracking-wide text-white sm:inline",
+                      !inMonth && "opacity-50",
+                    )}
+                    aria-hidden
+                  >
+                    PH
+                  </span>
+                </>
+              )}
 
               {duty && inMonth && (
                 <span className="mt-auto flex items-center gap-1">
@@ -192,6 +219,10 @@ export function DutyCalendar({
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3.5 rounded-sm border border-teal-600/30 bg-gradient-to-br from-teal-100 to-sky-100 dark:from-teal-400/25 dark:to-sky-400/15" />
           Duty day (24 h on)
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="rounded-sm bg-rose-500 px-1 text-[10px] leading-tight font-bold text-white">PH</span>
+          Singapore public holiday (MOM)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3.5 rounded-sm bg-muted/70" />

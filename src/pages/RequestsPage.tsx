@@ -4,6 +4,7 @@ import {
   Check,
   Inbox,
   Loader2,
+  Plane,
   Search,
   Trash2,
   X,
@@ -46,6 +47,7 @@ import {
 } from "@/hooks/useDutyData";
 import { useToast } from "@/hooks/useToast";
 import {
+  formatDateDMY,
   formatDateRange,
   formatDateShort,
   formatDateTime,
@@ -264,6 +266,19 @@ function RequestCard({
         <p className="mt-3 text-sm">
           <span className="font-medium text-foreground">Reason:</span>{" "}
           <span className="text-muted-foreground">{request.reason}</span>
+        </p>
+      )}
+      {request.going_overseas && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-900 dark:bg-rose-400/15 dark:text-rose-100">
+            <Plane className="size-3.5" aria-hidden />
+            Going overseas
+          </span>
+          {request.ptls_start_date && request.ptls_end_date && (
+            <span className="text-muted-foreground">
+              PTLS {formatDateDMY(request.ptls_start_date)} – {formatDateDMY(request.ptls_end_date)}
+            </span>
+          )}
         </p>
       )}
       {request.admin_note && (

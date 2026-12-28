@@ -25,6 +25,7 @@ import { useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData
 import {
   dayOfMonth,
   diffDays,
+  formatDateDMY,
   formatDateLong,
   formatDateMedium,
   formatDateShort,
@@ -32,6 +33,7 @@ import {
   formatWeekday,
   todayString,
 } from "@/lib/dates";
+import { getPublicHoliday } from "@/lib/sgHolidays";
 import {
   DEFAULT_ROTATION,
   describeRotation,
@@ -125,6 +127,7 @@ const Index = () => {
   const selectedApproved = selectedRequests.filter((r) => r.status === "approved");
   const selectedPending = selectedRequests.filter((r) => r.status === "pending");
   const selectedIsDuty = isDutyDate(selectedDate, rotation);
+  const selectedHoliday = getPublicHoliday(selectedDate);
   const selectedBeforeStart = selectedDate < rotation.anchor_date;
   const selectedIsPast = selectedDate < today;
 
@@ -328,6 +331,16 @@ const Index = () => {
                         ? `Off duty · rotation starts ${formatDateLong(rotation.anchor_date)}`
                         : "Off duty day · no shift scheduled"}
                   </CardDescription>
+                  {selectedHoliday && (
+                    <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
+                      Public holiday · {selectedHoliday.name}
+                      {selectedHoliday.note && (
+                        <span className="block max-w-xs text-xs font-normal text-muted-foreground">
+                          {selectedHoliday.note}
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
               </div>
             </CardHeader>
@@ -362,6 +375,14 @@ const Index = () => {
                               {request.reason && (
                                 <p className="text-sm text-muted-foreground">{request.reason}</p>
                               )}
+                              {request.going_overseas && (
+                                <p className="mt-0.5 text-sm text-rose-800 dark:text-rose-200">
+                                  Going overseas
+                                  {request.ptls_start_date && request.ptls_end_date
+                                    ? ` · PTLS ${formatDateDMY(request.ptls_start_date)} – ${formatDateDMY(request.ptls_end_date)}`
+                                    : ""}
+                                </p>
+                              )}
                               {request.admin_note && (
                                 <p className="mt-0.5 text-sm text-emerald-800 dark:text-emerald-200">
                                   Admin: {request.admin_note}
@@ -390,6 +411,14 @@ const Index = () => {
                               <p className="font-medium">{nameById.get(request.personnel_id) ?? "Unknown"}</p>
                               {request.reason && (
                                 <p className="text-sm text-muted-foreground">{request.reason}</p>
+                              )}
+                              {request.going_overseas && (
+                                <p className="mt-0.5 text-sm text-rose-800 dark:text-rose-200">
+                                  Going overseas
+                                  {request.ptls_start_date && request.ptls_end_date
+                                    ? ` · PTLS ${formatDateDMY(request.ptls_start_date)} – ${formatDateDMY(request.ptls_end_date)}`
+                                    : ""}
+                                </p>
                               )}
                             </div>
                             <RequestStatusBadge status="pending" />
@@ -425,6 +454,7 @@ const Index = () => {
                   const approved = dayRequests.filter((r) => r.status === "approved").length;
                   const pending = dayRequests.filter((r) => r.status === "pending").length;
                   const isSelected = date === selectedDate;
+                  const holiday = getPublicHoliday(date);
                   return (
                     <button
                       key={date}
@@ -443,9 +473,20 @@ const Index = () => {
                           {dayOfMonth(date)}
                         </span>
                         <span className="grid">
-                          <span className="font-medium">{formatDateMedium(date)}</span>
+                          <span className="flex items-center gap-2 font-medium">
+                            {formatDateMedium(date)}
+                            {holiday && (
+                              <span className="rounded-sm bg-rose-500 px-1 py-px text-[9px] leading-tight font-bold tracking-wide text-white">
+                                PH
+                              </span>
+                            )}
+                          </span>
                           <span className="text-xs text-muted-foreground">
-                            {date === today ? "Today · 24 h shift" : "24 h shift · 00:00–24:00"}
+                            {holiday
+                              ? `Public holiday · ${holiday.name}`
+                              : date === today
+                                ? "Today · 24 h shift"
+                                : "24 h shift · 00:00–24:00"}
                           </span>
                         </span>
                       </span>

@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, CalendarPlus, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DateField } from "@/components/DateField";
 import {
   Dialog,
   DialogContent,
@@ -9,12 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/useToast";
 import { useCreateLeaveRequest, useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
-import { formatDateRange, formatDateShort, isValidDateString, todayString } from "@/lib/dates";
+import { formatDateDMY, formatDateRange, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
 import { DEFAULT_ROTATION, describeRotation, dutyDatesInRange, nextDutyDates } from "@/lib/rotation";
 import type { LeaveRequest } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -58,11 +59,22 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
   const { toast } = useToast();
 
   const today = todayString();
+  const initialText = formatDateDMY(defaultDate ?? today);
+
   const [personnelId, setPersonnelId] = useState(defaultPersonnelId ?? "");
-  const [startDate, setStartDate] = useState(defaultDate ?? today);
-  const [endDate, setEndDate] = useState(defaultDate ?? today);
+  // Dates are typed and displayed as DD/MM/YYYY; the ISO value is derived below.
+  const [startText, setStartText] = useState(initialText);
+  const [endText, setEndText] = useState(initialText);
+  const [goingOverseas, setGoingOverseas] = useState(false);
+  const [ptlsStartText, setPtlsStartText] = useState("");
+  const [ptlsEndText, setPtlsEndText] = useState("");
   const [reason, setReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  const startDate = parseDateDMY(startText);
+  const endDate = parseDateDMY(endText);
+  const ptlsStartDate = parseDateDMY(ptlsStartText);
+  const ptlsEndDate = parseDateDMY(ptlsEndText);
 
   const roster = useMemo(() => {
     const list = personnel ?? [];
@@ -70,11 +82,30 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
     return selectable.sort((a, b) => a.name.localeCompare(b.name));
   }, [personnel, personnelId]);
 
-  const datesValid =
-    isValidDateString(startDate) && isValidDateString(endDate) && endDate >= startDate;
+  const dateErrorMessage = useMemo(() => {
+    if (!startText.trim() || !endText.trim()) return "Enter both a first and a last day as DD/MM/YYYY.";
+    if (!startDate) return "The first day isn't a valid date. Use DD/MM/YYYY.";
+    if (!endDate) return "The last day isn't a valid date. Use DD/MM/YYYY.";
+    if (endDate < startDate) return "The last day can't be before the first day.";
+    if (startDate < today) return "The first day can't be in the past.";
+    return null;
+  }, [startText, endText, startDate, endDate, today]);
+
+  const datesValid = dateErrorMessage === null;
+
+  const ptlsErrorMessage = useMemo(() => {
+    if (!goingOverseas) return null;
+    if (!ptlsStartText.trim() || !ptlsEndText.trim()) {
+      return "Enter both the PTLS start and end dates as DD/MM/YYYY.";
+    }
+    if (!ptlsStartDate) return "The PTLS start date isn't a valid date. Use DD/MM/YYYY.";
+    if (!ptlsEndDate) return "The PTLS end date isn't a valid date. Use DD/MM/YYYY.";
+    if (ptlsEndDate < ptlsStartDate) return "The PTLS end date can't be before the PTLS start date.";
+    return null;
+  }, [goingOverseas, ptlsStartText, ptlsEndText, ptlsStartDate, ptlsEndDate]);
 
   const dutyDates = useMemo(
-    () => (datesValid ? dutyDatesInRange(startDate, endDate, activeRotation) : []),
+    () => (datesValid && startDate && endDate ? dutyDatesInRange(startDate, endDate, activeRotation) : []),
     [datesValid, startDate, endDate, activeRotation],
   );
 
@@ -90,6 +121,14 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
 
   const selectedPerson = (personnel ?? []).find((p) => p.id === personnelId);
 
+  const handleStartChange = (text: string) => {
+    setStartText(text);
+    const iso = parseDateDMY(text);
+    const currentEnd = parseDateDMY(endText);
+    // Keep the end date from dropping behind the start date.
+    if (iso && (!currentEnd || currentEnd < iso)) setEndText(text);
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError(null);
@@ -98,12 +137,16 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
       setFormError("Choose who the leave is for.");
       return;
     }
-    if (!datesValid) {
-      setFormError("Check the dates: the last day of leave can't be before the first.");
+    if (dateErrorMessage || !startDate || !endDate) {
+      setFormError(dateErrorMessage ?? "Check the dates.");
       return;
     }
     if (dutyDates.length === 0) {
       setFormError("That range doesn't include a duty day, so there's no duty leave to request.");
+      return;
+    }
+    if (goingOverseas && (ptlsErrorMessage || !ptlsStartDate || !ptlsEndDate)) {
+      setFormError(ptlsErrorMessage ?? "Check the PTLS dates.");
       return;
     }
 
@@ -113,10 +156,17 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
         start_date: startDate,
         end_date: endDate,
         reason: reason.trim() || null,
+        going_overseas: goingOverseas,
+        ptls_start_date: goingOverseas ? ptlsStartDate : null,
+        ptls_end_date: goingOverseas ? ptlsEndDate : null,
       });
       toast({
         title: "Leave request submitted",
-        description: `${selectedPerson?.name ?? "Request"} · ${formatDateRange(startDate, endDate)} — pending admin review.`,
+        description: `${selectedPerson?.name ?? "Request"} · ${formatDateRange(startDate, endDate)}${
+          goingOverseas && ptlsStartDate && ptlsEndDate
+            ? ` · overseas, PTLS ${ptlsStartText}–${ptlsEndText}`
+            : ""
+        } — pending admin review.`,
       });
       onDone();
     } catch (error) {
@@ -124,12 +174,6 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
       setFormError(message);
     }
   };
-
-  const dateErrorMessage = !datesValid
-    ? !isValidDateString(startDate) || !isValidDateString(endDate)
-      ? "Enter both a first and a last day."
-      : "The last day can't be before the first day."
-    : null;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-5">
@@ -174,35 +218,30 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="leave-start">First day</Label>
-          <Input
-            id="leave-start"
-            type="date"
-            value={startDate}
-            min={today}
-            required
-            aria-invalid={Boolean(dateErrorMessage)}
-            onChange={(event) => {
-              const value = event.target.value;
-              setStartDate(value);
-              if (endDate < value) setEndDate(value);
-            }}
-          />
+      <div className="grid gap-2">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="leave-start">First day</Label>
+            <DateField
+              id="leave-start"
+              value={startText}
+              onValueChange={handleStartChange}
+              invalid={Boolean(dateErrorMessage)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="leave-end">Last day</Label>
+            <DateField
+              id="leave-end"
+              value={endText}
+              onValueChange={setEndText}
+              invalid={Boolean(dateErrorMessage)}
+            />
+          </div>
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="leave-end">Last day</Label>
-          <Input
-            id="leave-end"
-            type="date"
-            value={endDate}
-            min={startDate || today}
-            required
-            aria-invalid={Boolean(dateErrorMessage)}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Enter dates as DD/MM/YYYY — e.g. 02/01/2027 for 2 January 2027.
+        </p>
       </div>
 
       <div
@@ -262,6 +301,63 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
               </p>
             )}
           </>
+        )}
+      </div>
+
+      {/* Going overseas + PTLS dates ---------------------------------- */}
+      <div className="rounded-xl border px-4 py-3">
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="leave-overseas"
+            checked={goingOverseas}
+            onCheckedChange={(checked) => setGoingOverseas(checked === true)}
+            className="mt-0.5"
+          />
+          <div className="grid gap-1">
+            <Label htmlFor="leave-overseas" className="font-medium">
+              Going Overseas
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Tick this if you will be overseas during this leave. You&apos;ll need to give your PTLS dates.
+            </p>
+          </div>
+        </div>
+
+        {goingOverseas && (
+          <div className="mt-4 grid gap-3 border-t pt-4">
+            <p className="text-sm font-semibold">Enter PTLS Start and End date</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="ptls-start">PTLS start date</Label>
+                <DateField
+                  id="ptls-start"
+                  value={ptlsStartText}
+                  onValueChange={setPtlsStartText}
+                  invalid={Boolean(ptlsErrorMessage)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="ptls-end">PTLS end date</Label>
+                <DateField
+                  id="ptls-end"
+                  value={ptlsEndText}
+                  onValueChange={setPtlsEndText}
+                  invalid={Boolean(ptlsErrorMessage)}
+                />
+              </div>
+            </div>
+
+            {ptlsErrorMessage ? (
+              <p className="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {ptlsErrorMessage}
+              </p>
+            ) : (
+              <p className="text-sm text-teal-800 dark:text-teal-200">
+                PTLS period: {ptlsStartText} – {ptlsEndText}
+              </p>
+            )}
+          </div>
         )}
       </div>
 

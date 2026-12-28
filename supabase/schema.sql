@@ -31,9 +31,22 @@ create table if not exists public.leave_requests (
   reason text check (char_length(reason) <= 500),
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   admin_note text check (char_length(admin_note) <= 500),
+  going_overseas boolean not null default false,
+  ptls_start_date date,
+  ptls_end_date date,
   created_at timestamptz not null default now(),
   reviewed_at timestamptz,
-  constraint leave_requests_date_order check (end_date >= start_date)
+  constraint leave_requests_date_order check (end_date >= start_date),
+  constraint leave_requests_ptls_check check (
+    (going_overseas
+       and ptls_start_date is not null
+       and ptls_end_date is not null
+       and ptls_end_date >= ptls_start_date)
+    or
+    (not going_overseas
+       and ptls_start_date is null
+       and ptls_end_date is null)
+  )
 );
 
 create index if not exists leave_requests_personnel_id_idx on public.leave_requests (personnel_id);
@@ -115,3 +128,26 @@ create policy "rotation managed by admins"
   to authenticated
   using (true)
   with check (true);
+
+-- ---------------------------------------------------------------------------
+-- Upgrades for databases created by an earlier version of this file
+-- (the statements are idempotent, so re-running this file is safe)
+-- ---------------------------------------------------------------------------
+alter table public.leave_requests add column if not exists going_overseas boolean not null default false;
+alter table public.leave_requests add column if not exists ptls_start_date date;
+alter table public.leave_requests add column if not exists ptls_end_date date;
+
+alter table public.leave_requests drop constraint if exists leave_requests_ptls_check;
+alter table public.leave_requests add constraint leave_requests_ptls_check check (
+  (going_overseas
+     and ptls_start_date is not null
+     and ptls_end_date is not null
+     and ptls_end_date >= ptls_start_date)
+  or
+  (not going_overseas
+     and ptls_start_date is null
+     and ptls_end_date is null)
+);
+
+-- Ask PostgREST to pick up new columns immediately.
+notify pgrst, 'reload schema';

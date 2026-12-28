@@ -163,3 +163,39 @@ export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "—" : dateTimeFormatter.format(date);
 }
+
+/* ------------------------------------------------------------------ */
+/* DD/MM/YYYY text entry                                               */
+/* ------------------------------------------------------------------ */
+
+/** Format a `YYYY-MM-DD` date as `DD/MM/YYYY` (the format used in the date fields). */
+export function formatDateDMY(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  const [year, month, day] = date.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+/**
+ * Parse a `DD/MM/YYYY` date into `YYYY-MM-DD`.
+ * Returns null when the text isn't a real calendar date.
+ */
+export function parseDateDMY(value: string): string | null {
+  const match = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return null;
+  const day = match[1].padStart(2, "0");
+  const month = match[2].padStart(2, "0");
+  const iso = `${match[3]}-${month}-${day}`;
+  return isValidDateString(iso) ? iso : null;
+}
+
+/**
+ * As-you-type mask for `DD/MM/YYYY`: keeps digits only and inserts the
+ * slashes, so typing "02012027" produces "02/01/2027".
+ */
+export function maskDMYInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  const day = digits.slice(0, 2);
+  const month = digits.slice(2, 4);
+  const year = digits.slice(4, 8);
+  return [day, month, year].filter((part) => part.length > 0).join("/");
+}

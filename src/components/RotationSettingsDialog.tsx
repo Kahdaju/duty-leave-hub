@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DateField } from "@/components/DateField";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/useToast";
 import { useRotation, useUpdateRotation } from "@/hooks/useDutyData";
-import { formatDateLong, formatDateShort, isValidDateString, todayString } from "@/lib/dates";
+import { formatDateDMY, formatDateLong, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
 import {
   DEFAULT_ROTATION,
   describeRotation,
@@ -25,19 +26,22 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
   const updateRotation = useUpdateRotation();
   const { toast } = useToast();
 
-  const [anchor, setAnchor] = useState(initial.anchor_date);
+  // The anchor date is typed as DD/MM/YYYY; the ISO value is derived below.
+  const [anchorText, setAnchorText] = useState(formatDateDMY(initial.anchor_date));
   const [onDays, setOnDays] = useState(String(initial.on_days));
   const [offDays, setOffDays] = useState(String(initial.off_days));
   const [error, setError] = useState<string | null>(null);
 
+  const anchorDate = parseDateDMY(anchorText);
+
   const candidate: RotationSettings = {
-    anchor_date: anchor,
+    anchor_date: anchorDate ?? "",
     on_days: Number(onDays),
     off_days: Number(offDays),
   };
 
   const valid =
-    isValidDateString(anchor) &&
+    anchorDate !== null &&
     Number.isInteger(candidate.on_days) &&
     candidate.on_days >= 1 &&
     candidate.on_days <= 14 &&
@@ -46,7 +50,7 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
     candidate.off_days <= 28;
 
   const dirty =
-    anchor !== initial.anchor_date ||
+    anchorDate !== initial.anchor_date ||
     candidate.on_days !== initial.on_days ||
     candidate.off_days !== initial.off_days;
 
@@ -76,12 +80,11 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
       <div className="grid gap-4 sm:grid-cols-[1.3fr_1fr_1fr]">
         <div className="grid gap-2">
           <Label htmlFor="rotation-anchor">First duty day</Label>
-          <Input
+          <DateField
             id="rotation-anchor"
-            type="date"
-            value={anchor}
-            aria-invalid={!isValidDateString(anchor)}
-            onChange={(event) => setAnchor(event.target.value)}
+            value={anchorText}
+            onValueChange={setAnchorText}
+            invalid={anchorDate === null}
           />
         </div>
         <div className="grid gap-2">
@@ -168,7 +171,7 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
           variant="outline"
           disabled={updateRotation.isPending}
           onClick={() => {
-            setAnchor(DEFAULT_ROTATION.anchor_date);
+            setAnchorText(formatDateDMY(DEFAULT_ROTATION.anchor_date));
             setOnDays(String(DEFAULT_ROTATION.on_days));
             setOffDays(String(DEFAULT_ROTATION.off_days));
           }}

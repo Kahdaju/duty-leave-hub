@@ -140,6 +140,9 @@ export async function createLeaveRequest(input: NewLeaveRequest): Promise<LeaveR
         end_date: input.end_date,
         reason: input.reason?.trim() || null,
         status: "pending",
+        going_overseas: input.going_overseas,
+        ptls_start_date: input.going_overseas ? input.ptls_start_date : null,
+        ptls_end_date: input.going_overseas ? input.ptls_end_date : null,
       })
       .select("*")
       .single(),

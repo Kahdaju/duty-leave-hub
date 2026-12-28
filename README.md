@@ -24,6 +24,34 @@ A leave request is a **date range**. The app works out which duty days fall insi
 
 The anchor date and the on/off day counts live in `rotation_settings` and can be changed by an admin from the Admin menu → **Rotation settings** (defaults: 24/48 from 2 Jan 2027).
 
+### Request form details
+
+- **Dates are entered and shown as DD/MM/YYYY** everywhere in the app (the request form and the rotation settings), regardless of the browser's locale. The fields mask digits as you type (`02012027` becomes `02/01/2027`), validate real calendar dates, and the calendar button on the right opens the browser's date picker where available.
+- **Going Overseas.** A checkbox under the dates. When it is ticked, a section titled **"Enter PTLS Start and End date"** appears with *PTLS start date* and *PTLS end date* fields (also DD/MM/YYYY). PTLS dates are required and must be in order when the box is checked; leaving the box unticked submits the request without PTLS dates.
+- Stored in `leave_requests` as `going_overseas` (boolean), `ptls_start_date` and `ptls_end_date` (dates, null unless overseas). The database enforces consistency with a check constraint.
+- Overseas requests are shown with a "Going overseas · PTLS …" badge on the Schedule page and on the Requests page.
+
+### Singapore public holidays (MOM)
+
+Duty days aside, the Schedule calendar highlights **Singapore public holidays** taken from the Ministry of Manpower's official list (https://www.mom.gov.sg/employment-practices/public-holidays, 2027 table, page last updated 19 June 2026):
+
+| Date | Holiday |
+|---|---|
+| Fri 1 Jan 2027 | New Year's Day |
+| Sat 6 Feb 2027 | Chinese New Year |
+| Sun 7 Feb 2027 | Chinese New Year |
+| Mon 8 Feb 2027 | Chinese New Year (in lieu — a public holiday if your rest day falls on 7 February 2027) |
+| Wed 10 Mar 2027 | Hari Raya Puasa |
+| Fri 26 Mar 2027 | Good Friday |
+| Sat 1 May 2027 | Labour Day |
+| Mon 17 May 2027 | Hari Raya Haji |
+| Thu 20 May 2027 | Vesak Day |
+| Mon 9 Aug 2027 | National Day |
+| Thu 28 Oct 2027 | Deepavali |
+| Sat 25 Dec 2027 | Christmas Day |
+
+Holiday dates get a rose tint, a **PH** tag and their own legend entry in the calendar; selecting one shows the holiday name under the date. The list lives in `src/lib/sgHolidays.ts` — add future years there from MOM's page (including any in-lieu footnotes).
+
 ---
 
 ## Pages
@@ -67,9 +95,11 @@ The real enforcement is in Supabase, not in the UI: **row level security** in [`
 1. **Create a project** at [supabase.com](https://supabase.com).
 2. **Run the schema.** In the Supabase dashboard open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**. It creates:
    - `personnel` — the roster (name, role, active flag)
-   - `leave_requests` — date range, reason, status (`pending` / `approved` / `rejected`), admin note, timestamps
+   - `leave_requests` — date range, reason, status (`pending` / `approved` / `rejected`), admin note, `going_overseas`, `ptls_start_date`, `ptls_end_date`, timestamps
    - `rotation_settings` — single row with the anchor date and on/off days, seeded with `2027-01-02`, `1` on, `2` off
    - Row level security policies for all three tables
+
+   **Already created your database before the "Going Overseas" feature?** Run [`supabase/migrations/2026-12-29_going_overseas.sql`](supabase/migrations/2026-12-29_going_overseas.sql) once in the SQL Editor (safe to re-run). It adds the three columns and the PTLS check constraint; requests can't be submitted until it has been run. Re-running `supabase/schema.sql` also applies the upgrade.
 3. **Create an admin user.** **Authentication → Users → Add user**, enter an email and password. Then in **Authentication → Sign In / Providers** turn off *Allow new users to sign up* so only accounts you create can sign in.
 4. **Configure the connection in the build** (see below), rebuild and deploy.
 
@@ -116,6 +146,7 @@ src/
   lib/
     dates.ts            date-only helpers (UTC-safe YYYY-MM-DD math + formatting)
     rotation.ts         isDutyDate, dutyDatesInRange, nextDutyDates, defaults
+    sgHolidays.ts       Singapore public holidays (MOM), getPublicHoliday()
     supabaseConfig.ts   built-in Supabase URL + publishable key for this deployment
     supabase.ts         client; env vars first, then the built-in config
     localStore.ts       localStorage demo backend
@@ -128,8 +159,9 @@ src/
     AdminSignInDialog.tsx      sign-in dialog + AdminSignInButton
     RotationSettingsDialog.tsx admin dialog for the on/off rotation
     RequireAdmin.tsx           route guard for admin-only pages
-    DutyCalendar.tsx           month calendar with duty days + leave flags
-    LeaveRequestDialog.tsx     leave request form (with duty-day preview)
+    DutyCalendar.tsx           month calendar with duty days, SG public holidays + leave flags
+    LeaveRequestDialog.tsx     leave request form (DD/MM/YYYY dates, duty-day preview, Going Overseas/PTLS)
+    DateField.tsx              DD/MM/YYYY date input with masking + optional native picker
     RequestStatusBadge.tsx
     PersonnelFormDialog.tsx
     DbErrorAlert.tsx           error banner with Try again
@@ -142,6 +174,7 @@ src/
     RequestsPage.tsx           requests + admin review (admins)
     PersonnelPage.tsx          roster (admins)
 supabase/schema.sql            database schema + RLS policies
+supabase/migrations/           one-off SQL upgrades for existing databases
 ```
 
 Built with React 19, Vite, Tailwind CSS 4, shadcn/ui (Radix), TanStack Query, React Router and `@supabase/supabase-js`.
