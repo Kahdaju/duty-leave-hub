@@ -5,7 +5,23 @@ export interface SupabaseConfig {
   anonKey: string;
 }
 
-const CONFIG_KEY = "dutyhub.supabase-config";
+/**
+ * Where a saved Supabase connection lives. The previous key
+ * ("dutyhub.supabase-config") is retired: any credentials stored under it are
+ * wiped on load, so the app starts disconnected in local demo mode until
+ * someone connects a project again from the Admin page.
+ */
+const CONFIG_KEY = "dutyhub.supabase-config.v2";
+const LEGACY_CONFIG_KEY = "dutyhub.supabase-config";
+
+/** Remove a connection saved by an earlier build so it can't be used. */
+function forgetLegacyConfig(): void {
+  try {
+    localStorage.removeItem(LEGACY_CONFIG_KEY);
+  } catch {
+    /* storage unavailable — nothing to forget */
+  }
+}
 
 /** Validate and normalise a Supabase project URL. Returns null when invalid. */
 export function normalizeSupabaseUrl(value: string): string | null {
@@ -34,6 +50,8 @@ function validateConfig(config: Partial<SupabaseConfig>): SupabaseConfig | null 
  * Only the public "anon" key is ever used — never a service-role key.
  */
 export function getSupabaseConfig(): SupabaseConfig | null {
+  forgetLegacyConfig();
+
   const envUrl = import.meta.env.VITE_SUPABASE_URL;
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (envUrl && envKey) {

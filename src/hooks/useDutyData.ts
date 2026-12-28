@@ -20,23 +20,18 @@ export const queryKeys = {
   rotation: ["dutyhub", "rotation"] as const,
 };
 
-/** Shared data refreshes quietly in the background so teams stay in sync. */
-const REFRESH_MS = 60_000;
-
-/**
- * Keep polling while things work, but stop once a fetch has failed — otherwise
- * a dead connection would keep firing timed-out requests every minute. A
- * successful retry (e.g. "Try again") restarts the polling.
+/*
+ * Data is fetched when a page needs it and again after any change (see the
+ * mutations below). There is deliberately no background polling or automatic
+ * retry: nothing keeps "spinning" on its own. To re-fetch by hand, use the
+ * Try again button on the error banner or the reload button in the page.
  */
-const refreshUnlessFailing = (query: { state: { status: string } }) =>
-  query.state.status === "error" ? false : REFRESH_MS;
 
 export function usePersonnel() {
   return useQuery({
     queryKey: queryKeys.personnel,
     queryFn: fetchPersonnel,
     staleTime: 30_000,
-    refetchInterval: refreshUnlessFailing,
     retry: false,
   });
 }
@@ -46,7 +41,6 @@ export function useLeaveRequests() {
     queryKey: queryKeys.leaveRequests,
     queryFn: fetchLeaveRequests,
     staleTime: 30_000,
-    refetchInterval: refreshUnlessFailing,
     retry: false,
   });
 }

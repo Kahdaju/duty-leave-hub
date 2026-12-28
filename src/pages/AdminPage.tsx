@@ -407,15 +407,15 @@ function ConnectionCard() {
   const [busy, setBusy] = useState<"test" | "connect" | null>(null);
   const [probe, setProbe] = useState<ConnectionTestResult | null>(null);
 
-  // Quietly measure the saved connection once the card is on screen, so the
-  // user can see whether Supabase is answering and how fast.
+  // Connection checks happen only when asked for (the "Check connection"
+  // button) — nothing is probed automatically in the background.
   const health = useQuery({
     queryKey: ["dutyhub", "supabase-health", config?.url ?? "none"],
     queryFn: async () => {
       if (!config) throw new Error("No Supabase project is connected.");
       return testSupabaseConnection(config);
     },
-    enabled: Boolean(config),
+    enabled: false,
     staleTime: 30_000,
     retry: false,
   });
@@ -564,7 +564,7 @@ function ConnectionCard() {
                   disabled={health.isFetching}
                   className="font-medium text-foreground underline underline-offset-4 hover:no-underline disabled:opacity-50"
                 >
-                  Re-check
+                  Check connection
                 </button>
               </div>
             )}

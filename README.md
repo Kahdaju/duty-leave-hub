@@ -77,7 +77,7 @@ See [`.env.example`](.env.example). Only the **anon** key belongs in the browser
 
 ## If Supabase seems slow
 
-The Admin page measures the connection for you: after connecting, the **Database connection** card checks the project automatically and shows a line like *"Reachable in 320 ms — key accepted and tables found."* The **Test connection** button re-runs that check on the URL/key in the form without saving anything, so you can diagnose before connecting.
+Nothing probes Supabase on its own: the app makes a request only when a page needs data or after a change, and connection checks happen only when you ask for them. On the Admin page, **Check connection** (next to a saved connection) or **Test connection** (in the form, on the URL/key you typed) reports a line like *"Reachable in 320 ms — key accepted and tables found."*
 
 Things that can make the first connection feel slow:
 
@@ -87,13 +87,17 @@ Things that can make the first connection feel slow:
 
 Every data request has a **10-second timeout**, and failed queries are **not retried automatically** (React Query's default retry-with-backoff would multiply the wait several times over). So the worst case is a single ~10-second wait before you see an error with the reason and a **Try again** button — never a long spinner. If a page has been waiting more than about 6 seconds, a notice appears explaining what's happening, also with **Try again**.
 
-If the test fails but you want to keep the credentials anyway (for example a paused project that is still waking up), use **Save anyway** — the app will keep trying on each page and tell you if it still can't reach Supabase. **Disconnect** on the Admin page always takes you back to demo mode.
+If the test fails but you want to keep the credentials anyway (for example a paused project that is still waking up), use **Save anyway** — each page will try once and tell you if it still can't reach Supabase. **Disconnect** on the Admin page always takes you back to demo mode immediately.
+
+There is **no background polling and no automatic retry**: a page fetches once, and only fetches again after you change something or press **Try again**.
 
 The app also no longer ships the template's Nostr layer (relay connections, login storage, NIP-19 routes) — this is a Supabase-only app, so that code was removed from the shell and the bundle is much smaller.
 
 ## Demo mode
 
-When no Supabase project is connected, the app stores everything in `localStorage` under `dutyhub.demo.*` and seeds a sample roster (6 people) and two sample requests. The amber banner at the top and the Admin page make it clear that data is local only.
+When no Supabase project is connected, the app stores everything in `localStorage` under `dutyhub.demo.*` and seeds a sample roster (6 people) and two sample requests. The amber banner at the top and the Admin page make it clear that data is local only. Demo mode makes no network requests at all, so pages load instantly.
+
+The app currently starts **disconnected**: connections saved by earlier builds are forgotten on load (the storage key was moved to `dutyhub.supabase-config.v2`), and a project is only used again once someone connects one from the Admin page.
 
 - **Enter demo admin mode** (Admin page) turns on admin rights for this browser so you can try editing.
 - **Reset demo data** restores the sample roster, requests and rotation.
