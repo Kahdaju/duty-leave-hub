@@ -20,6 +20,7 @@ import { DutyCalendar } from "@/components/DutyCalendar";
 import { LeaveRequestButton } from "@/components/LeaveRequestDialog";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { SlowConnectionNote } from "@/components/SlowConnectionNote";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
 import {
   dayOfMonth,
@@ -93,6 +94,10 @@ const Index = () => {
   });
 
   const today = todayString();
+  const { ready: adminReady, isAdmin } = useAdminAuth();
+  // Links to the admin-only pages are only shown to signed-in admins.
+  const canSeeRequests = adminReady && isAdmin;
+
   const personnelQuery = usePersonnel();
   const requestsQuery = useLeaveRequests();
   const rotationQuery = useRotation();
@@ -173,17 +178,19 @@ const Index = () => {
               >
                 Request leave
               </LeaveRequestButton>
-              <Button
-                asChild
-                variant="ghost"
-                size="lg"
-                className="text-white hover:bg-white/10 hover:text-white focus-visible:ring-white/70"
-              >
-                <Link to="/requests">
-                  View requests
-                  <ArrowRight aria-hidden />
-                </Link>
-              </Button>
+              {canSeeRequests && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="lg"
+                  className="text-white hover:bg-white/10 hover:text-white focus-visible:ring-white/70"
+                >
+                  <Link to="/requests">
+                    View requests
+                    <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
 
@@ -316,7 +323,7 @@ const Index = () => {
                   <CardTitle className="text-lg">{formatDateLong(selectedDate)}</CardTitle>
                   <CardDescription>
                     {selectedIsDuty
-                      ? `Duty day · 24 h on, then 48 h off`
+                      ? `Duty day · ${rotation.on_days * 24} h on, then ${rotation.off_days * 24} h off`
                       : selectedBeforeStart
                         ? `Off duty · rotation starts ${formatDateLong(rotation.anchor_date)}`
                         : "Off duty day · no shift scheduled"}
@@ -492,12 +499,14 @@ const Index = () => {
                 {rotation.on_days + rotation.off_days} days. Leave requests cover whichever duty days fall inside
                 the requested dates.
               </p>
-              <Button asChild variant="outline" size="sm" className="w-fit">
-                <Link to="/requests">
-                  <CalendarPlus aria-hidden />
-                  Go to requests
-                </Link>
-              </Button>
+              {canSeeRequests && (
+                <Button asChild variant="outline" size="sm" className="w-fit">
+                  <Link to="/requests">
+                    <CalendarPlus aria-hidden />
+                    Go to requests
+                  </Link>
+                </Button>
+              )}
             </CardContent>
           </Card>
         </div>

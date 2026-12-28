@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useSeoMeta } from "@unhead/react";
-import { Loader2, Lock, Pencil, Trash2, UserRoundPlus, UserRoundX, Users } from "lucide-react";
+import { Loader2, Pencil, Trash2, UserRoundPlus, UserRoundX, Users } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -160,18 +159,6 @@ const PersonnelPage = () => {
           </Button>
         )}
       </header>
-
-      {ready && !isAdmin && (
-        <div className="flex items-start gap-3 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>
-            You're viewing the roster as a guest. Editing names, roles and roster status needs an admin.{" "}
-            <Link to="/admin" className="font-medium text-foreground underline underline-offset-4">
-              Admin sign in
-            </Link>
-          </p>
-        </div>
-      )}
 
       {error && (
         <DbErrorAlert

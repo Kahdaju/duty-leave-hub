@@ -1,11 +1,9 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useSeoMeta } from "@unhead/react";
 import {
   Check,
   Inbox,
   Loader2,
-  Lock,
   Search,
   Trash2,
   X,
@@ -360,7 +358,7 @@ const RequestsPage = () => {
   });
 
   const today = todayString();
-  const { isAdmin, ready } = useAdminAuth();
+  const { isAdmin } = useAdminAuth();
   const personnelQuery = usePersonnel();
   const requestsQuery = useLeaveRequests();
   const rotationQuery = useRotation();
@@ -440,19 +438,6 @@ const RequestsPage = () => {
         </div>
         <LeaveRequestButton size="lg">New request</LeaveRequestButton>
       </header>
-
-      {ready && !isAdmin && (
-        <div className="flex items-start gap-3 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>
-            You're viewing as a guest. You can submit requests and follow their status, but approving,
-            rejecting or deleting needs an admin.{" "}
-            <Link to="/admin" className="font-medium text-foreground underline underline-offset-4">
-              Admin sign in
-            </Link>
-          </p>
-        </div>
-      )}
 
       {error && (
         <DbErrorAlert

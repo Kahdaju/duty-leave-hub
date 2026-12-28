@@ -1,15 +1,38 @@
+import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { CalendarDays, ClipboardList, Moon, ShieldCheck, Sun, Users } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  ClipboardList,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Users,
+} from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { useRotation } from "@/hooks/useDutyData";
+import { useToast } from "@/hooks/useToast";
 import { DEFAULT_ROTATION, describeRotation } from "@/lib/rotation";
 import { formatDateDayMonthYear } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { AdminSignInButton } from "@/components/AdminSignInDialog";
+import { RotationSettingsDialog } from "@/components/RotationSettingsDialog";
 
-const NAV_LINKS = [
-  { to: "/", label: "Schedule", icon: CalendarDays, end: true },
+const SCHEDULE_LINK = { to: "/", label: "Schedule", icon: CalendarDays, end: true };
+
+/** Requests and Personnel are only shown in the navigation to signed-in admins. */
+const ADMIN_LINKS = [
   { to: "/requests", label: "Requests", icon: ClipboardList, end: false },
   { to: "/personnel", label: "Personnel", icon: Users, end: false },
 ];
@@ -40,10 +63,84 @@ function ThemeToggle() {
   );
 }
 
+/**
+ * The only admin entry point: a sign-in button for guests, and a small menu
+ * (rotation settings, sign out) once signed in.
+ */
+function AdminMenu() {
+  const { ready, isAdmin, email, mode, signOut } = useAdminAuth();
+  const { toast } = useToast();
+  const [rotationOpen, setRotationOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (!ready) {
+    return <span className="h-8 w-24 animate-pulse rounded-md bg-muted" aria-hidden />;
+  }
+
+  if (!isAdmin) {
+    return <AdminSignInButton variant="outline" size="sm" />;
+  }
+
+  const handleSignOut = async () => {
+    setBusy(true);
+    try {
+      await signOut();
+      toast({ title: "Signed out", description: "You're back to the guest view." });
+    } catch (err) {
+      toast({
+        title: "Could not sign out",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Admin menu"
+            className="gap-2 border-teal-600/30 bg-teal-50 text-teal-900 hover:bg-teal-100 dark:border-teal-400/30 dark:bg-teal-400/10 dark:text-teal-200 dark:hover:bg-teal-400/20"
+          >
+            <ShieldCheck className="size-4" aria-hidden />
+            Admin
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuLabel className="font-normal">
+            <span className="block text-xs text-muted-foreground">Signed in as</span>
+            <span className="block truncate text-sm font-medium">
+              {mode === "demo" ? "Demo admin" : email ?? "Admin"}
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setRotationOpen(true)}>
+            <CalendarClock aria-hidden />
+            Rotation settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void handleSignOut()} disabled={busy}>
+            <LogOut aria-hidden />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <RotationSettingsDialog open={rotationOpen} onOpenChange={setRotationOpen} />
+    </>
+  );
+}
+
 export function AppLayout() {
   const { mode, isAdmin, ready } = useAdminAuth();
   const { data: rotation } = useRotation();
   const activeRotation = rotation ?? DEFAULT_ROTATION;
+
+  const links = ready && isAdmin ? [SCHEDULE_LINK, ...ADMIN_LINKS] : [SCHEDULE_LINK];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -73,7 +170,7 @@ export function AppLayout() {
           </Link>
 
           <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Main">
-            {NAV_LINKS.map(({ to, label, icon: Icon, end }) => (
+            {links.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className={navLinkClass}>
                 <Icon className="size-4" aria-hidden />
                 {label}
@@ -83,48 +180,27 @@ export function AppLayout() {
 
           <div className="ml-auto flex items-center gap-1.5">
             <ThemeToggle />
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className={cn(
-                "gap-2",
-                ready && isAdmin && "border-teal-600/30 bg-teal-50 text-teal-900 hover:bg-teal-100 dark:border-teal-400/30 dark:bg-teal-400/10 dark:text-teal-200 dark:hover:bg-teal-400/20",
-              )}
-            >
-              <Link to="/admin" aria-label="Admin settings">
-                <ShieldCheck className="size-4" aria-hidden />
-                <span className="hidden sm:inline">{ready && isAdmin ? "Admin" : "Admin sign in"}</span>
-                <span className="sm:hidden">Admin</span>
-              </Link>
-            </Button>
+            <AdminMenu />
           </div>
         </div>
 
         <nav className="container flex gap-1 overflow-x-auto pb-2 md:hidden" aria-label="Main mobile">
-          {NAV_LINKS.map(({ to, label, icon: Icon, end }) => (
+          {links.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={navLinkClass}>
               <Icon className="size-4" aria-hidden />
               {label}
             </NavLink>
           ))}
-          <NavLink to="/admin" end className={navLinkClass}>
-            <ShieldCheck className="size-4" aria-hidden />
-            Admin
-          </NavLink>
         </nav>
       </header>
 
       {mode === "demo" && (
         <div className="border-b border-amber-300/70 bg-amber-50 text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-100">
-          <div className="container flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-[13px]">
+          <div className="container py-2 text-[13px]">
             <p>
-              <span className="font-semibold">Demo mode.</span> Data is stored only in this browser. Connect a
-              Supabase project to share it with your team.
+              <span className="font-semibold">Demo mode.</span> No database is configured for this build, so data
+              is stored only in this browser.
             </p>
-            <Link to="/admin" className="font-semibold underline underline-offset-4 hover:no-underline">
-              Connect Supabase
-            </Link>
           </div>
         </div>
       )}
@@ -140,9 +216,6 @@ export function AppLayout() {
             rotation starts {formatDateDayMonthYear(activeRotation.anchor_date)}
           </p>
           <div className="flex items-center gap-5">
-            <Link to="/personnel" className="underline-offset-4 hover:text-foreground hover:underline">
-              Personnel
-            </Link>
             <a
               href="https://shakespeare.diy"
               target="_blank"
