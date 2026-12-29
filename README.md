@@ -3,7 +3,7 @@
 A small web app for managing leave on duty days, built for a **24-hours-on / 48-hours-off** rotation that starts on **2 January 2027**.
 
 - **Guests** (no account) see the duty schedule, who is on leave, and can submit a leave request from the Schedule page.
-- **Admins** sign in with the **Admin sign in** button in the header. Only admins see the **Requests** and **Personnel** pages, where they edit personnel, approve or reject requests (with a note), and delete requests. Admins also get **Rotation settings** from the Admin menu.
+- **Admins** sign in with the **Admin sign in** button in the header. Only admins see the **Requests** and **Personnel** pages, where they edit personnel, approve or reject requests (with a note), and delete requests. Admins also get **Schedule settings** from the Admin menu (rotation + leave slots per duty day).
 
 Data lives in [Supabase](https://supabase.com). If no Supabase project is configured the app falls back to a browser-local demo mode.
 
@@ -22,7 +22,18 @@ Duty days are every third calendar day from the anchor: 2 Jan, 5 Jan, 8 Jan, 11 
 
 A leave request is a **date range**. The app works out which duty days fall inside the range and shows them as chips, so a request from 2 Jan to 11 Jan covers 2, 5, 8 and 11 Jan (4 duty days). Ranges with no duty days are rejected by the form, and overlapping approved or pending requests for the same person are flagged while the form is being filled in.
 
-The anchor date and the on/off day counts live in `rotation_settings` and can be changed by an admin from the Admin menu → **Rotation settings** (defaults: 24/48 from 2 Jan 2027).
+The anchor date and the on/off day counts live in `rotation_settings` and can be changed by an admin from the Admin menu → **Schedule settings** (defaults: 24/48 from 2 Jan 2027).
+
+### Leave slots (maximum leave per duty day)
+
+Each duty day has a configurable number of **leave slots** — how many people may be on leave on that duty day. Admins set it in the Admin menu → **Schedule settings** → *Maximum leave slots per duty day* (0–99; default **1**; 0 means no leave at all). It is stored as `rotation_settings.max_leave_slots`.
+
+- A request **holds a slot** while it is `pending` or `approved`; rejected requests don't count. Pending and approved requests each take one slot.
+- **Auto-reject:** when a new request covers a duty day whose slots are all taken, it is saved as `rejected` with the note *"Auto-rejected: no leave slots left on DD/MM/YYYY (maximum N per duty day)."* — the visitor sees "Request auto-rejected" straight after submitting, and the request appears as Rejected on the Requests page.
+- The rule is enforced **in the database** by a `BEFORE INSERT` trigger (`enforce_leave_slots`), so it applies however a request is submitted; the app mirrors it for the previews and demo mode (`src/lib/leaveSlots.ts`).
+- Changing the limit does **not** re-decide requests that already exist.
+- **Schedule page:** every duty day shows `used/total` leave slots — on the calendar cells (e.g. `1/2`, red when full), in the selected-day panel ("Leave slots: 1 of 2 used · 1 left", with dots), in the Upcoming duty days list (`1/2 slots` · Full), and in the "How the rotation works" card. The request form shows each duty day as `date · used/total` and warns when a day is full.
+- **Requests page:** rejected auto-rejections keep the explanatory admin note.
 
 ### Request form details
 
@@ -58,7 +69,7 @@ Holiday dates get a rose tint, a **PH** tag and their own legend entry in the ca
 
 | Route | Who sees it | What it does |
 |---|---|---|
-| `/` — Schedule | Everyone | Duty calendar (duty days shaded, leave badges, pending dots), today / next-duty summary, upcoming duty days, a **Request leave** dialog, and the leave list for the selected duty day. |
+| `/` — Schedule | Everyone | Duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), today / next-duty summary, upcoming duty days with their slots, a **Request leave** dialog, and the leave slots + leave list for the selected duty day. |
 | `/requests` — Requests | Admins only | All requests with status filters and search, plus **Approve / Reject / Delete** with a review note. |
 | `/personnel` — Personnel | Admins only | The roster with each person's upcoming approved leave and pending count; add, edit, deactivate or delete people. |
 
@@ -69,7 +80,7 @@ Guests who navigate to `/requests` or `/personnel` directly get an "Admins only"
 The only admin entry point is the **Admin sign in** button in the header:
 
 - Guests: a dialog asking for the admin email and password (Supabase Auth).
-- Once signed in: the button becomes an **Admin** menu with *Rotation settings* and *Sign out*.
+- Once signed in: the button becomes an **Admin** menu with *Schedule settings* and *Sign out*.
 
 There is no Admin page — no connection form, no keys, no setup SQL, no demo-data tools anywhere in the UI.
 
@@ -85,6 +96,7 @@ There is no Admin page — no connection form, no keys, no setup SQL, no demo-da
 | Approve / reject / delete requests | ❌ | ✅ |
 | Add, edit, deactivate, delete personnel | ❌ | ✅ |
 | Change rotation settings | ❌ | ✅ |
+| Set the maximum number of leave slots per duty day | ❌ | ✅ |
 
 The real enforcement is in Supabase, not in the UI: **row level security** in [`supabase/schema.sql`](supabase/schema.sql) lets the publishable key read the roster and requests and submit a request that is always `pending`, while only authenticated (admin) sessions can update or delete anything. Any authenticated user is treated as an admin, so only create admin accounts yourself.
 
@@ -99,7 +111,11 @@ The real enforcement is in Supabase, not in the UI: **row level security** in [`
    - `rotation_settings` — single row with the anchor date and on/off days, seeded with `2027-01-02`, `1` on, `2` off
    - Row level security policies for all three tables
 
-   **Already created your database before the "Going Overseas" feature?** Run [`supabase/migrations/2026-12-29_going_overseas.sql`](supabase/migrations/2026-12-29_going_overseas.sql) once in the SQL Editor (safe to re-run). It adds the three columns and the PTLS check constraint; requests can't be submitted until it has been run. Re-running `supabase/schema.sql` also applies the upgrade.
+   **Already created your database earlier?** Run [`supabase/migrations/2026-12-29_apply_all.sql`](supabase/migrations/2026-12-29_apply_all.sql) once in the SQL Editor (it combines the two upgrades below and is safe to re-run). Until it has been run, new requests can't be submitted.
+   - `2026-12-29_going_overseas.sql` — adds `going_overseas`, `ptls_start_date`, `ptls_end_date` and the PTLS check constraint.
+   - `2026-12-29_leave_slots.sql` — adds `rotation_settings.max_leave_slots`, the `enforce_leave_slots` auto-reject trigger, and updates the insert policy so auto-rejected rows are allowed.
+
+   Re-running `supabase/schema.sql` also applies the upgrades.
 3. **Create an admin user.** **Authentication → Users → Add user**, enter an email and password. Then in **Authentication → Sign In / Providers** turn off *Allow new users to sign up* so only accounts you create can sign in.
 4. **Configure the connection in the build** (see below), rebuild and deploy.
 
@@ -145,7 +161,8 @@ npm run build    # production build into dist/
 src/
   lib/
     dates.ts            date-only helpers (UTC-safe YYYY-MM-DD math + formatting)
-    rotation.ts         isDutyDate, dutyDatesInRange, nextDutyDates, defaults
+    rotation.ts         isDutyDate, dutyDatesInRange, nextDutyDates, normalizeRotation, defaults
+    leaveSlots.ts       leave-slot rules (slots taken on a date, full duty dates, auto-reject note)
     sgHolidays.ts       Singapore public holidays (MOM), getPublicHoliday()
     supabaseConfig.ts   built-in Supabase URL + publishable key for this deployment
     supabase.ts         client; env vars first, then the built-in config

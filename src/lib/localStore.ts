@@ -5,10 +5,32 @@
  * browser's localStorage so it remains fully usable for trying it out. Data
  * lives only on this device and is never synced.
  */
+import { autoRejectNote, fullDutyDates } from "./leaveSlots";
+import {
+  DEFAULT_ROTATION,
+  dutyDatesInRange,
+  normalizeRotation,
+  type RotationSettings,
+} from "./rotation";
 import type { LeaveRequest, LeaveStatus, NewLeaveRequest, Personnel, PersonnelInput } from "./types";
 
 const PERSONNEL_KEY = "dutyhub.demo.personnel";
 const REQUESTS_KEY = "dutyhub.demo.requests";
+const ROTATION_KEY = "dutyhub.demo.rotation";
+
+/** The rotation + leave-slot settings stored for demo mode. */
+export function readDemoRotation(): RotationSettings {
+  try {
+    const raw = localStorage.getItem(ROTATION_KEY);
+    return raw ? normalizeRotation(JSON.parse(raw) as Partial<RotationSettings>) : DEFAULT_ROTATION;
+  } catch {
+    return DEFAULT_ROTATION;
+  }
+}
+
+export function writeDemoRotation(settings: RotationSettings): void {
+  localStorage.setItem(ROTATION_KEY, JSON.stringify(normalizeRotation(settings)));
+}
 
 function read<T>(key: string): T[] {
   try {
@@ -144,19 +166,29 @@ export const localBackend = {
   async createLeaveRequest(input: NewLeaveRequest): Promise<LeaveRequest> {
     seedIfEmpty();
     const requests = read<LeaveRequest>(REQUESTS_KEY);
+    const now = new Date().toISOString();
+
+    // Mirror the database rule (enforce_leave_slots trigger): if any duty day
+    // in the requested range already has all of its leave slots taken, the
+    // request is stored as rejected with an explanatory note.
+    const rotation = readDemoRotation();
+    const dutyDates = dutyDatesInRange(input.start_date, input.end_date, rotation);
+    const fullDates = fullDutyDates(dutyDates, requests, rotation.max_leave_slots);
+    const autoRejected = fullDates.length > 0;
+
     const request: LeaveRequest = {
       id: uid(),
       personnel_id: input.personnel_id,
       start_date: input.start_date,
       end_date: input.end_date,
       reason: input.reason?.trim() || null,
-      status: "pending",
-      admin_note: null,
+      status: autoRejected ? "rejected" : "pending",
+      admin_note: autoRejected ? autoRejectNote(fullDates, rotation.max_leave_slots) : null,
       going_overseas: input.going_overseas,
       ptls_start_date: input.going_overseas ? input.ptls_start_date : null,
       ptls_end_date: input.going_overseas ? input.ptls_end_date : null,
-      created_at: new Date().toISOString(),
-      reviewed_at: null,
+      created_at: now,
+      reviewed_at: autoRejected ? now : null,
     };
     write(REQUESTS_KEY, [...requests, request]);
     return request;

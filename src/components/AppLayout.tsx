@@ -121,7 +121,7 @@ function AdminMenu() {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setRotationOpen(true)}>
             <CalendarClock aria-hidden />
-            Rotation settings
+            Schedule settings
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void handleSignOut()} disabled={busy}>
             <LogOut aria-hidden />

@@ -8,8 +8,8 @@
  * project surfaces a clear error instead of leaving the UI spinning forever.
  */
 import { getSupabase, isSupabaseConfigured } from "./supabase";
-import { localBackend } from "./localStore";
-import { DEFAULT_ROTATION, type RotationSettings } from "./rotation";
+import { localBackend, readDemoRotation, writeDemoRotation } from "./localStore";
+import { normalizeRotation, type RotationSettings } from "./rotation";
 import type {
   LeaveRequest,
   LeaveStatus,
@@ -131,6 +131,9 @@ export async function createLeaveRequest(input: NewLeaveRequest): Promise<LeaveR
   const supabase = getSupabase();
   if (!supabase) return localBackend.createLeaveRequest(input);
   // Status is always forced to "pending": this is also enforced by RLS.
+  // The BEFORE INSERT trigger `enforce_leave_slots` then auto-rejects the row
+  // (status = 'rejected' + a note) when a duty day it covers has no leave
+  // slots left, so the row returned here already reflects that outcome.
   return run<LeaveRequest>(
     supabase
       .from("leave_requests")
@@ -182,33 +185,13 @@ export async function deleteLeaveRequest(id: string): Promise<void> {
 /* Rotation settings                                                   */
 /* ------------------------------------------------------------------ */
 
-function normalizeRotation(row: Partial<RotationSettings> | null | undefined): RotationSettings {
-  const anchor = row?.anchor_date;
-  const on = Number(row?.on_days);
-  const off = Number(row?.off_days);
-  return {
-    anchor_date: typeof anchor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(anchor)
-      ? anchor
-      : DEFAULT_ROTATION.anchor_date,
-    on_days: Number.isFinite(on) && on >= 1 ? Math.min(Math.floor(on), 14) : DEFAULT_ROTATION.on_days,
-    off_days: Number.isFinite(off) && off >= 1 ? Math.min(Math.floor(off), 28) : DEFAULT_ROTATION.off_days,
-  };
-}
-
 export async function fetchRotation(): Promise<RotationSettings> {
   const supabase = getSupabase();
-  if (!supabase) {
-    try {
-      const raw = localStorage.getItem("dutyhub.demo.rotation");
-      return raw ? normalizeRotation(JSON.parse(raw) as Partial<RotationSettings>) : DEFAULT_ROTATION;
-    } catch {
-      return DEFAULT_ROTATION;
-    }
-  }
+  if (!supabase) return readDemoRotation();
   const data = await run<Partial<RotationSettings> | null>(
     supabase
       .from("rotation_settings")
-      .select("anchor_date, on_days, off_days")
+      .select("*")
       .eq("id", 1)
       .maybeSingle(),
   );
@@ -219,7 +202,7 @@ export async function updateRotation(settings: RotationSettings): Promise<Rotati
   const next = normalizeRotation(settings);
   const supabase = getSupabase();
   if (!supabase) {
-    localStorage.setItem("dutyhub.demo.rotation", JSON.stringify(next));
+    writeDemoRotation(next);
     return next;
   }
   requireAdmin();
@@ -227,7 +210,7 @@ export async function updateRotation(settings: RotationSettings): Promise<Rotati
     supabase
       .from("rotation_settings")
       .upsert({ id: 1, ...next, updated_at: new Date().toISOString() })
-      .select("anchor_date, on_days, off_days")
+      .select("*")
       .single(),
   );
   return normalizeRotation(data);

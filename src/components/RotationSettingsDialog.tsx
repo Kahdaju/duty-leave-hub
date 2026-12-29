@@ -16,6 +16,7 @@ import { useRotation, useUpdateRotation } from "@/hooks/useDutyData";
 import { formatDateDMY, formatDateLong, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
 import {
   DEFAULT_ROTATION,
+  MAX_LEAVE_SLOTS_LIMIT,
   describeRotation,
   nextDutyDates,
   type RotationSettings,
@@ -30,6 +31,7 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
   const [anchorText, setAnchorText] = useState(formatDateDMY(initial.anchor_date));
   const [onDays, setOnDays] = useState(String(initial.on_days));
   const [offDays, setOffDays] = useState(String(initial.off_days));
+  const [maxSlotsText, setMaxSlotsText] = useState(String(initial.max_leave_slots));
   const [error, setError] = useState<string | null>(null);
 
   const anchorDate = parseDateDMY(anchorText);
@@ -38,7 +40,14 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
     anchor_date: anchorDate ?? "",
     on_days: Number(onDays),
     off_days: Number(offDays),
+    max_leave_slots: Number(maxSlotsText),
   };
+
+  const slotsValid =
+    maxSlotsText.trim() !== "" &&
+    Number.isInteger(candidate.max_leave_slots) &&
+    candidate.max_leave_slots >= 0 &&
+    candidate.max_leave_slots <= MAX_LEAVE_SLOTS_LIMIT;
 
   const valid =
     anchorDate !== null &&
@@ -47,12 +56,14 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
     candidate.on_days <= 14 &&
     Number.isInteger(candidate.off_days) &&
     candidate.off_days >= 1 &&
-    candidate.off_days <= 28;
+    candidate.off_days <= 28 &&
+    slotsValid;
 
   const dirty =
     anchorDate !== initial.anchor_date ||
     candidate.on_days !== initial.on_days ||
-    candidate.off_days !== initial.off_days;
+    candidate.off_days !== initial.off_days ||
+    candidate.max_leave_slots !== initial.max_leave_slots;
 
   const preview = valid ? nextDutyDates(todayString(), 6, candidate) : [];
 
@@ -60,18 +71,20 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
     event.preventDefault();
     setError(null);
     if (!valid) {
-      setError("Check the fields: pick an anchor date, 1–14 duty days and 1–28 off days.");
+      setError(
+        "Check the fields: pick an anchor date, 1–14 duty days, 1–28 off days and 0–99 leave slots.",
+      );
       return;
     }
     try {
       await updateRotation.mutateAsync(candidate);
       toast({
-        title: "Rotation updated",
-        description: `${describeRotation(candidate)} · first duty day ${formatDateLong(candidate.anchor_date)}`,
+        title: "Schedule settings updated",
+        description: `${describeRotation(candidate)} · ${candidate.max_leave_slots} leave slot${candidate.max_leave_slots === 1 ? "" : "s"} per duty day · first duty day ${formatDateLong(candidate.anchor_date)}`,
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the rotation. Please try again.");
+      setError(err instanceof Error ? err.message : "Could not save the settings. Please try again.");
     }
   };
 
@@ -122,6 +135,34 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
         48 hours off — with the first duty day on 2 January 2027.
       </p>
 
+      <div className="grid gap-2 rounded-xl border px-4 py-3">
+        <Label htmlFor="rotation-slots" className="font-semibold">
+          Maximum leave slots per duty day
+        </Label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="rotation-slots"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_LEAVE_SLOTS_LIMIT}
+            step={1}
+            value={maxSlotsText}
+            className="w-24"
+            aria-invalid={!slotsValid}
+            aria-describedby="rotation-slots-hint"
+            onChange={(event) => setMaxSlotsText(event.target.value)}
+          />
+          <span className="text-sm text-muted-foreground">people on leave per duty day</span>
+        </div>
+        <p id="rotation-slots-hint" className="text-sm text-muted-foreground">
+          Up to this many people can be on leave on the same duty day (pending and approved requests both hold
+          a slot). Any request that would go over the limit is <span className="font-medium text-foreground">auto-rejected</span>{" "}
+          with a note saying which duty days were full. Set 0 to allow no leave at all. Changing this does not
+          change requests that already exist.
+        </p>
+      </div>
+
       <div
         className={cn(
           "rounded-xl border px-4 py-3 text-sm",
@@ -133,7 +174,8 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
         {valid ? (
           <>
             <p className="font-medium">
-              {describeRotation(candidate)} · {24 * (candidate.on_days + candidate.off_days)}-hour cycle
+              {describeRotation(candidate)} · {24 * (candidate.on_days + candidate.off_days)}-hour cycle ·{" "}
+              {candidate.max_leave_slots} leave slot{candidate.max_leave_slots === 1 ? "" : "s"} per duty day
             </p>
             <p className="mt-1 text-muted-foreground">Next duty days from today:</p>
             <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -164,7 +206,7 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={!dirty || updateRotation.isPending}>
           {updateRotation.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
-          Save rotation
+          Save settings
         </Button>
         <Button
           type="button"
@@ -174,6 +216,7 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
             setAnchorText(formatDateDMY(DEFAULT_ROTATION.anchor_date));
             setOnDays(String(DEFAULT_ROTATION.on_days));
             setOffDays(String(DEFAULT_ROTATION.off_days));
+            setMaxSlotsText(String(DEFAULT_ROTATION.max_leave_slots));
           }}
         >
           <RotateCcw aria-hidden />
@@ -201,14 +244,14 @@ export function RotationSettingsDialog({
         {open && (
           <>
             <DialogHeader>
-              <DialogTitle className="text-xl">Duty rotation</DialogTitle>
+              <DialogTitle className="text-xl">Schedule settings</DialogTitle>
               <DialogDescription>
-                The on/off pattern used to shade the calendar and count the duty days each request covers.
+                The duty rotation, and how many people may be on leave on the same duty day.
               </DialogDescription>
             </DialogHeader>
             <RotationForm
               // Remount when the stored settings change so the fields stay in sync.
-              key={`${rotation.anchor_date}-${rotation.on_days}-${rotation.off_days}`}
+              key={`${rotation.anchor_date}-${rotation.on_days}-${rotation.off_days}-${rotation.max_leave_slots}`}
               initial={rotation}
               onSaved={() => onOpenChange(false)}
             />

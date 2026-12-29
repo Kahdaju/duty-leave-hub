@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/useToast";
 import { useCreateLeaveRequest, useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
 import { formatDateDMY, formatDateRange, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
+import { fullDutyDates, slotsTakenOn } from "@/lib/leaveSlots";
 import { DEFAULT_ROTATION, describeRotation, dutyDatesInRange, nextDutyDates } from "@/lib/rotation";
 import type { LeaveRequest } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -109,6 +110,13 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
     [datesValid, startDate, endDate, activeRotation],
   );
 
+  // Leave slots: duty days whose slots are already all taken (pending + approved).
+  const maxSlots = activeRotation.max_leave_slots;
+  const fullDates = useMemo(
+    () => fullDutyDates(dutyDates, requests, maxSlots),
+    [dutyDates, requests, maxSlots],
+  );
+
   const approvedConflicts = useMemo(
     () => overlappingDutyDates(requests, personnelId, "approved", dutyDates),
     [requests, personnelId, dutyDates],
@@ -151,7 +159,7 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
     }
 
     try {
-      await createRequest.mutateAsync({
+      const created = await createRequest.mutateAsync({
         personnel_id: personnelId,
         start_date: startDate,
         end_date: endDate,
@@ -160,14 +168,27 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
         ptls_start_date: goingOverseas ? ptlsStartDate : null,
         ptls_end_date: goingOverseas ? ptlsEndDate : null,
       });
-      toast({
-        title: "Leave request submitted",
-        description: `${selectedPerson?.name ?? "Request"} · ${formatDateRange(startDate, endDate)}${
-          goingOverseas && ptlsStartDate && ptlsEndDate
-            ? ` · overseas, PTLS ${ptlsStartText}–${ptlsEndText}`
-            : ""
-        } — pending admin review.`,
-      });
+      const summary = `${selectedPerson?.name ?? "Request"} · ${formatDateRange(startDate, endDate)}`;
+
+      if (created.status === "rejected") {
+        // No leave slots left on one of the duty days — auto-rejected.
+        toast({
+          title: "Request auto-rejected",
+          description:
+            created.admin_note ??
+            `No leave slots left for those duty days (maximum ${maxSlots} per duty day).`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Leave request submitted",
+          description: `${summary}${
+            goingOverseas && ptlsStartDate && ptlsEndDate
+              ? ` · overseas, PTLS ${ptlsStartText}–${ptlsEndText}`
+              : ""
+          } — pending admin review.`,
+        });
+      }
       onDone();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Something went wrong. Please try again.";
@@ -272,18 +293,41 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
               Covers {dutyDates.length} duty day{dutyDates.length === 1 ? "" : "s"}
             </p>
             <ul className="mt-2 flex flex-wrap gap-1.5">
-              {dutyDates.slice(0, 12).map((date) => (
-                <li
-                  key={date}
-                  className="rounded-full border border-teal-700/20 bg-white/80 px-2.5 py-0.5 text-xs font-medium text-teal-900 dark:border-teal-300/25 dark:bg-teal-950/40 dark:text-teal-100"
-                >
-                  {formatDateShort(date)}
-                </li>
-              ))}
+              {dutyDates.slice(0, 12).map((date) => {
+                const taken = slotsTakenOn(date, requests);
+                const isFull = taken >= maxSlots;
+                return (
+                  <li
+                    key={date}
+                    title={`${taken} of ${maxSlots} leave slots used`}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums",
+                      isFull
+                        ? "border-rose-400/70 bg-rose-50 text-rose-900 dark:border-rose-300/40 dark:bg-rose-400/15 dark:text-rose-100"
+                        : "border-teal-700/20 bg-white/80 text-teal-900 dark:border-teal-300/25 dark:bg-teal-950/40 dark:text-teal-100",
+                    )}
+                  >
+                    {formatDateShort(date)} · {taken}/{maxSlots}
+                  </li>
+                );
+              })}
               {dutyDates.length > 12 && (
                 <li className="px-1 py-0.5 text-xs font-medium">+{dutyDates.length - 12} more</li>
               )}
             </ul>
+            <p className="mt-2 text-xs opacity-80">
+              Leave slots per duty day: {maxSlots} (shown as used/total).
+            </p>
+
+            {fullDates.length > 0 && (
+              <p className="mt-3 flex items-start gap-2 font-medium text-rose-800 dark:text-rose-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  No leave slots left on {fullDates.map(formatDateShort).join(", ")} — the maximum is {maxSlots}{" "}
+                  per duty day. Submitting this request will <span className="font-bold">auto-reject</span> it.
+                </span>
+              </p>
+            )}
 
             {approvedConflicts.length > 0 && (
               <p className="mt-3 flex items-start gap-2 text-rose-800 dark:text-rose-200">

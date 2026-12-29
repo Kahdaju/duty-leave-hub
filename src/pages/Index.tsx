@@ -128,6 +128,11 @@ const Index = () => {
   const selectedPending = selectedRequests.filter((r) => r.status === "pending");
   const selectedIsDuty = isDutyDate(selectedDate, rotation);
   const selectedHoliday = getPublicHoliday(selectedDate);
+
+  // Leave slots: how many leave slots are set per duty day, and how many the selected day has taken.
+  const maxSlots = rotation.max_leave_slots;
+  const selectedTaken = selectedApproved.length + selectedPending.length;
+  const selectedSlotsFull = selectedTaken >= maxSlots;
   const selectedBeforeStart = selectedDate < rotation.anchor_date;
   const selectedIsPast = selectedDate < today;
 
@@ -345,6 +350,44 @@ const Index = () => {
               </div>
             </CardHeader>
             <CardContent className="grid gap-4">
+              {selectedIsDuty && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-3 py-2.5 text-sm">
+                  <span className="font-medium">Leave slots</span>
+                  <span className="flex items-center gap-2">
+                    {maxSlots > 0 && maxSlots <= 12 && (
+                      <span className="flex items-center gap-1" aria-hidden>
+                        {Array.from({ length: maxSlots }, (_, index) => (
+                          <span
+                            key={index}
+                            className={cn(
+                              "size-2.5 rounded-full",
+                              index < selectedTaken ? "bg-rose-500" : "bg-muted-foreground/25",
+                            )}
+                          />
+                        ))}
+                      </span>
+                    )}
+                    <span
+                      className={cn(
+                        "font-semibold tabular-nums",
+                        selectedSlotsFull && "text-rose-700 dark:text-rose-300",
+                      )}
+                    >
+                      {selectedTaken} of {maxSlots} used
+                    </span>
+                    {selectedSlotsFull ? (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
+                        Full
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {maxSlots - selectedTaken} left
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+
               {!selectedIsDuty ? (
                 <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                   {selectedBeforeStart
@@ -455,6 +498,8 @@ const Index = () => {
                   const pending = dayRequests.filter((r) => r.status === "pending").length;
                   const isSelected = date === selectedDate;
                   const holiday = getPublicHoliday(date);
+                  const taken = approved + pending;
+                  const slotsFull = taken >= maxSlots;
                   return (
                     <button
                       key={date}
@@ -491,18 +536,18 @@ const Index = () => {
                         </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5 text-xs">
-                        {approved > 0 && (
-                          <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
-                            {approved} off
-                          </span>
-                        )}
-                        {pending > 0 && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-400/20 dark:text-amber-100">
-                            {pending} pending
-                          </span>
-                        )}
-                        {approved === 0 && pending === 0 && (
-                          <span className="text-muted-foreground">Fully staffed</span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 font-semibold tabular-nums",
+                            slotsFull
+                              ? "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200"
+                              : "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100",
+                          )}
+                        >
+                          {taken}/{maxSlots} slots
+                        </span>
+                        {slotsFull && (
+                          <span className="font-semibold text-rose-700 dark:text-rose-300">Full</span>
                         )}
                       </span>
                     </button>
@@ -523,11 +568,12 @@ const Index = () => {
                 <UserRoundCheck className="size-4 text-teal-700 dark:text-teal-300" aria-hidden />
                 How the rotation works
               </p>
-              <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                 {[
                   { label: "On duty", value: `${rotation.on_days * 24} h`, tone: "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100" },
                   { label: "Off duty", value: `${rotation.off_days * 24} h`, tone: "bg-muted text-foreground" },
                   { label: "Cycle", value: `${(rotation.on_days + rotation.off_days) * 24} h`, tone: "bg-secondary text-secondary-foreground" },
+                  { label: "Leave slots", value: String(rotation.max_leave_slots), tone: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-100" },
                 ].map((item) => (
                   <div key={item.label} className={cn("rounded-xl px-2 py-3", item.tone)}>
                     <p className="text-lg font-semibold tabular-nums">{item.value}</p>
@@ -539,6 +585,11 @@ const Index = () => {
                 Anchor day: {formatDateLong(rotation.anchor_date)}. Duty days repeat every{" "}
                 {rotation.on_days + rotation.off_days} days. Leave requests cover whichever duty days fall inside
                 the requested dates.
+              </p>
+              <p className="text-muted-foreground">
+                Leave slots: up to <span className="font-medium text-foreground">{rotation.max_leave_slots}</span>{" "}
+                {rotation.max_leave_slots === 1 ? "person" : "people"} can be on leave on each duty day. Requests
+                that would exceed this are auto-rejected.
               </p>
               {canSeeRequests && (
                 <Button asChild variant="outline" size="sm" className="w-fit">

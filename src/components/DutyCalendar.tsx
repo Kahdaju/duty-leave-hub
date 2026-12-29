@@ -127,11 +127,19 @@ export function DutyCalendar({
           const approvedCount = info?.approved.length ?? 0;
           const pendingCount = info?.pending.length ?? 0;
           const holiday = getPublicHoliday(date);
+          const maxSlots = rotation.max_leave_slots;
+          const takenCount = approvedCount + pendingCount;
+          const slotsFull = duty && takenCount >= maxSlots;
 
           const labelParts = [formatDateLong(date)];
           if (isToday) labelParts.push("today");
           labelParts.push(duty ? "duty day" : "off duty");
           if (holiday) labelParts.push(`Singapore public holiday: ${holiday.name}`);
+          if (duty) {
+            labelParts.push(
+              `leave slots: ${takenCount} of ${maxSlots} used${slotsFull ? " (full)" : ""}`,
+            );
+          }
           if (duty && approvedCount > 0) {
             labelParts.push(`${approvedCount} on approved leave`);
           }
@@ -196,12 +204,17 @@ export function DutyCalendar({
                   <span className="hidden rounded-sm bg-teal-600/90 px-1 py-px text-[9px] leading-tight font-bold tracking-wider text-white uppercase sm:inline dark:bg-teal-400/90 dark:text-teal-950">
                     On
                   </span>
-                  {approvedCount > 0 && (
-                    <span className="rounded-sm bg-rose-100 px-1 py-px text-[10px] leading-tight font-bold text-rose-800 tabular-nums dark:bg-rose-400/20 dark:text-rose-200">
-                      {approvedCount}
-                      <span className="hidden sm:inline"> off</span>
-                    </span>
-                  )}
+                  <span
+                    title={`${takenCount} of ${maxSlots} leave slots used`}
+                    className={cn(
+                      "rounded-sm px-1 py-px text-[10px] leading-tight font-bold tabular-nums",
+                      slotsFull
+                        ? "bg-rose-500 text-white"
+                        : "bg-white/80 text-teal-900 dark:bg-teal-950/40 dark:text-teal-100",
+                    )}
+                  >
+                    {takenCount}/{maxSlots}
+                  </span>
                   {pendingCount > 0 && (
                     <span
                       className="ml-auto size-2 rounded-full bg-amber-500"
@@ -233,10 +246,14 @@ export function DutyCalendar({
           Pending request
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="rounded-sm bg-rose-100 px-1 text-[10px] font-bold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
-            1 off
+          <span className="rounded-sm bg-teal-600/90 px-1 text-[10px] font-bold text-white tabular-nums dark:bg-teal-400/90 dark:text-teal-950">
+            1/2
           </span>
-          Approved leave on a duty day
+          Leave slots used on a duty day
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="rounded-sm bg-rose-500 px-1 text-[10px] font-bold text-white tabular-nums">2/2</span>
+          All leave slots taken
         </span>
       </div>
     </div>
