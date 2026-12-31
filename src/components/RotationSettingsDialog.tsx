@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { AlertTriangle, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/DateField";
 import {
@@ -12,7 +12,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/useToast";
-import { useRotation, useUpdateRotation } from "@/hooks/useDutyData";
+import {
+  useCreateLeaveSlotOverride,
+  useDeleteLeaveSlotOverride,
+  useLeaveSlotOverrides,
+  useRotation,
+  useUpdateRotation,
+} from "@/hooks/useDutyData";
 import { formatDateDMY, formatDateLong, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
 import {
   DEFAULT_ROTATION,
@@ -227,6 +233,184 @@ function RotationForm({ initial, onSaved }: { initial: RotationSettings; onSaved
   );
 }
 
+/**
+ * Date-range changes to the leave-slot limit: an admin can raise or lower the
+ * number of slots for a specific span of dates (e.g. more during a quiet
+ * period, fewer during an exercise). Saved immediately, separate from the
+ * rotation form above.
+ */
+function SlotOverridesSection() {
+  const { data: overrides = [], isLoading } = useLeaveSlotOverrides();
+  const { data: rotation } = useRotation();
+  const createOverride = useCreateLeaveSlotOverride();
+  const deleteOverride = useDeleteLeaveSlotOverride();
+  const { toast } = useToast();
+
+  const defaultLimit = (rotation ?? DEFAULT_ROTATION).max_leave_slots;
+
+  const [startText, setStartText] = useState("");
+  const [endText, setEndText] = useState("");
+  const [slotsText, setSlotsText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const startDate = parseDateDMY(startText);
+  const endDate = parseDateDMY(endText);
+  const slots = Number(slotsText);
+  const slotsValid =
+    slotsText.trim() !== "" && Number.isInteger(slots) && slots >= 0 && slots <= MAX_LEAVE_SLOTS_LIMIT;
+
+  const overlap = useMemo(() => {
+    if (!startDate || !endDate || endDate < startDate) return null;
+    return overrides.find((o) => o.start_date <= endDate && o.end_date >= startDate) ?? null;
+  }, [overrides, startDate, endDate]);
+
+  const validationError = !startText.trim() || !endText.trim()
+    ? "Enter a first and a last day as DD/MM/YYYY."
+    : !startDate
+      ? "The first day isn't a valid date. Use DD/MM/YYYY."
+      : !endDate
+        ? "The last day isn't a valid date. Use DD/MM/YYYY."
+        : endDate < startDate
+          ? "The last day can't be before the first day."
+          : !slotsValid
+            ? "Enter the number of leave slots (0–99)."
+            : overlap
+              ? `That range overlaps the change from ${formatDateDMY(overlap.start_date)} to ${formatDateDMY(overlap.end_date)} (${overlap.max_slots} slot${overlap.max_slots === 1 ? "" : "s"}). Delete that one first.`
+              : null;
+
+  const hasInput = Boolean(startText.trim() || endText.trim() || slotsText.trim());
+
+  const handleAdd = async () => {
+    setError(null);
+    if (validationError || !startDate || !endDate) {
+      setError(validationError ?? "Check the dates and the number of slots.");
+      return;
+    }
+    try {
+      await createOverride.mutateAsync({ start_date: startDate, end_date: endDate, max_slots: slots });
+      toast({
+        title: "Leave slot change added",
+        description: `${formatDateDMY(startDate)} – ${formatDateDMY(endDate)} · ${slots} slot${slots === 1 ? "" : "s"} per duty day`,
+      });
+      setStartText("");
+      setEndText("");
+      setSlotsText("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the change. Please try again.");
+    }
+  };
+
+  const handleDelete = async (id: string, label: string) => {
+    setError(null);
+    try {
+      await deleteOverride.mutateAsync(id);
+      toast({ title: "Leave slot change removed", description: label });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove the change. Please try again.");
+    }
+  };
+
+  return (
+    <div className="grid gap-3 rounded-xl border px-4 py-3">
+      <div className="grid gap-1">
+        <p className="text-sm font-semibold">Leave slot changes by date range</p>
+        <p className="text-sm text-muted-foreground">
+          Raise or lower the number of leave slots for specific dates — more slots for a quiet period, fewer
+          during an exercise. Duty days outside these ranges use the default of {defaultLimit}{" "}
+          slot{defaultLimit === 1 ? "" : "s"}. Auto-reject uses the limit that applies on each duty day.
+        </p>
+      </div>
+
+      {overrides.length > 0 ? (
+        <ul className="grid gap-1.5">
+          {overrides.map((override) => {
+            const delta = override.max_slots - defaultLimit;
+            const label = `${formatDateDMY(override.start_date)} – ${formatDateDMY(override.end_date)}`;
+            return (
+              <li
+                key={override.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm"
+              >
+                <span className="font-medium tabular-nums">{label}</span>
+                <span className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
+                      delta > 0
+                        ? "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100"
+                        : delta < 0
+                          ? "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-100"
+                          : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {override.max_slots} slot{override.max_slots === 1 ? "" : "s"}
+                    {delta !== 0 ? ` (${delta > 0 ? "+" : "-"}${Math.abs(delta)})` : ""}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Delete leave slot change ${label}`}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    disabled={deleteOverride.isPending}
+                    onClick={() =>
+                      void handleDelete(override.id, `${label} · ${override.max_slots} slot${override.max_slots === 1 ? "" : "s"}`)
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
+          {isLoading ? "Loading…" : "No date-range changes — every duty day uses the default."}
+        </p>
+      )}
+
+      <div className="grid gap-3 border-t pt-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-2">
+          <Label htmlFor="override-start">From (DD/MM/YYYY)</Label>
+          <DateField id="override-start" value={startText} onValueChange={setStartText} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="override-end">To (DD/MM/YYYY)</Label>
+          <DateField id="override-end" value={endText} onValueChange={setEndText} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="override-slots">Slots</Label>
+          <Input
+            id="override-slots"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_LEAVE_SLOTS_LIMIT}
+            step={1}
+            value={slotsText}
+            className="w-24"
+            onChange={(event) => setSlotsText(event.target.value)}
+          />
+        </div>
+      </div>
+
+      {(error ?? (hasInput ? validationError : null)) && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error ?? validationError}
+        </p>
+      )}
+
+      <div>
+        <Button type="button" size="sm" onClick={() => void handleAdd()} disabled={createOverride.isPending}>
+          {createOverride.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
+          Add date range
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Admin dialog for the on/off rotation pattern (opened from the Admin menu). */
 export function RotationSettingsDialog({
   open,
@@ -240,23 +424,22 @@ export function RotationSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Radix unmounts the content when the dialog closes, so the form below
+          starts from the stored settings every time it is opened. */}
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        {open && (
-          <>
-            <DialogHeader>
-              <DialogTitle className="text-xl">Schedule settings</DialogTitle>
-              <DialogDescription>
-                The duty rotation, and how many people may be on leave on the same duty day.
-              </DialogDescription>
-            </DialogHeader>
-            <RotationForm
-              // Remount when the stored settings change so the fields stay in sync.
-              key={`${rotation.anchor_date}-${rotation.on_days}-${rotation.off_days}-${rotation.max_leave_slots}`}
-              initial={rotation}
-              onSaved={() => onOpenChange(false)}
-            />
-          </>
-        )}
+        <DialogHeader>
+          <DialogTitle className="text-xl">Schedule settings</DialogTitle>
+          <DialogDescription>
+            The duty rotation, and how many people may be on leave on the same duty day.
+          </DialogDescription>
+        </DialogHeader>
+        <RotationForm
+          // Remount when the stored settings change so the fields stay in sync.
+          key={`${rotation.anchor_date}-${rotation.on_days}-${rotation.off_days}-${rotation.max_leave_slots}`}
+          initial={rotation}
+          onSaved={() => onOpenChange(false)}
+        />
+        <SlotOverridesSection />
       </DialogContent>
     </Dialog>
   );

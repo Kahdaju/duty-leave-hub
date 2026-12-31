@@ -35,6 +35,21 @@ Each duty day has a configurable number of **leave slots** — how many people m
 - **Schedule page:** every duty day shows `used/total` leave slots — on the calendar cells (e.g. `1/2`, red when full), in the selected-day panel ("Leave slots: 1 of 2 used · 1 left", with dots), in the Upcoming duty days list (`1/2 slots` · Full), and in the "How the rotation works" card. The request form shows each duty day as `date · used/total` and warns when a day is full.
 - **Requests page:** rejected auto-rejections keep the explanatory admin note.
 
+#### Raising or lowering the slots for a date range
+
+In **Schedule settings** → *Leave slot changes by date range* an admin can add a date range (DD/MM/YYYY) with its own number of slots — for example 3 slots during a quiet period, or 0 during an exercise. Each range is listed with its change relative to the default (e.g. `3 slots (+2)`) and can be deleted. Ranges may not overlap (the form tells you which range clashes). Stored in `leave_slot_overrides`; the latest matching override wins, dates outside every range use `max_leave_slots`.
+
+The auto-reject trigger and every slot count in the app use the **effective limit for that date**, so a duty day inside a range shows and enforces the range's number. Changing the ranges does not re-decide requests that already exist.
+
+### Minimum duty strength (24) and WRO
+
+Each duty day should have at least **24 personnel available** (`MIN_DUTY_PERSONNEL` in `src/lib/dutyStrength.ts`).
+
+- **Available** = active personnel **not on approved leave** for that day. Pending requests don't reduce it, but the Schedule panel notes how many pending requests would.
+- **WRO:** personnel whose role is **WRO** (any case) are **not counted** towards the minimum — neither in the headcount nor in a shortfall. They still take leave like everyone else (their leave uses a leave slot) and **their names are still listed in the leave information** on the Schedule page, marked with a small `WRO` tag.
+- **Schedule page:** the selected duty day shows *Duty strength — X of 24 minimum* with a **Met** / **Short by N** badge and a line like *"8 active personnel counted · 1 on approved leave · 1 WRO not counted"*. The calendar's **ON** tag turns red when a duty day is below the minimum, upcoming duty days show an `X/24` chip, and screen readers hear the strength in each day's label.
+- The minimum is a fixed rule of 24 (change the constant in `src/lib/dutyStrength.ts` if it ever changes).
+
 ### Request form details
 
 - **Dates are entered and shown as DD/MM/YYYY** everywhere in the app (the request form and the rotation settings), regardless of the browser's locale. The fields mask digits as you type (`02012027` becomes `02/01/2027`), validate real calendar dates, and the calendar button on the right opens the browser's date picker where available.
@@ -107,7 +122,7 @@ There is no Admin page — no connection form, no keys, no setup SQL, no demo-da
 | Approve / reject / delete requests | ❌ | ✅ |
 | Add, edit, deactivate, delete personnel | ❌ | ✅ |
 | Change rotation settings | ❌ | ✅ |
-| Set the maximum number of leave slots per duty day | ❌ | ✅ |
+| Set the maximum number of leave slots per duty day (and per date range) | ❌ | ✅ |
 
 The real enforcement is in Supabase, not in the UI: **row level security** in [`supabase/schema.sql`](supabase/schema.sql) lets the publishable key read the roster and requests and submit a request that is always `pending`, while only authenticated (admin) sessions can update or delete anything. Any authenticated user is treated as an admin, so only create admin accounts yourself.
 
@@ -119,12 +134,14 @@ The real enforcement is in Supabase, not in the UI: **row level security** in [`
 2. **Run the schema.** In the Supabase dashboard open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**. It creates:
    - `personnel` — the roster (name, role, active flag)
    - `leave_requests` — date range, reason, status (`pending` / `approved` / `rejected`), admin note, `going_overseas`, `ptls_start_date`, `ptls_end_date`, timestamps
-   - `rotation_settings` — single row with the anchor date and on/off days, seeded with `2027-01-02`, `1` on, `2` off
+   - `rotation_settings` — single row with the anchor date, on/off days and the default `max_leave_slots`
+   - `leave_slot_overrides` — date-range changes to the leave-slot limit
    - Row level security policies for all three tables
 
-   **Already created your database earlier?** Run [`supabase/migrations/2026-12-29_apply_all.sql`](supabase/migrations/2026-12-29_apply_all.sql) once in the SQL Editor (it combines the two upgrades below and is safe to re-run). Until it has been run, new requests can't be submitted.
+   **Already created your database earlier?** Run [`supabase/migrations/apply_all.sql`](supabase/migrations/apply_all.sql) once in the SQL Editor — it combines every upgrade below in order and is safe to re-run. Until it has been run, new requests can't be submitted.
    - `2026-12-29_going_overseas.sql` — adds `going_overseas`, `ptls_start_date`, `ptls_end_date` and the PTLS check constraint.
    - `2026-12-29_leave_slots.sql` — adds `rotation_settings.max_leave_slots`, the `enforce_leave_slots` auto-reject trigger, and updates the insert policy so auto-rejected rows are allowed.
+   - `2026-12-31_slot_overrides.sql` — adds `leave_slot_overrides` (date-range changes) and updates the auto-reject trigger to use the effective per-date limit.
 
    Re-running `supabase/schema.sql` also applies the upgrades.
 3. **Create an admin user.** **Authentication → Users → Add user**, enter an email and password. Then in **Authentication → Sign In / Providers** turn off *Allow new users to sign up* so only accounts you create can sign in.
@@ -174,7 +191,8 @@ src/
     dates.ts            date-only helpers (UTC-safe YYYY-MM-DD math + formatting)
     csv.ts              CSV reader + personnel mapping for the roster import
     rotation.ts         isDutyDate, dutyDatesInRange, nextDutyDates, normalizeRotation, defaults
-    leaveSlots.ts       leave-slot rules (slots taken on a date, full duty dates, auto-reject note)
+    leaveSlots.ts       leave-slot rules (effective limit per date, slots taken, full dates, auto-reject note)
+    dutyStrength.ts     MIN_DUTY_PERSONNEL (24), WRO check, dutyStrengthOn()
     sgHolidays.ts       Singapore public holidays (MOM), getPublicHoliday()
     supabaseConfig.ts   built-in Supabase URL + publishable key for this deployment
     supabase.ts         client; env vars first, then the built-in config

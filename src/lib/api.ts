@@ -12,6 +12,7 @@ import { localBackend, readDemoRotation, writeDemoRotation } from "./localStore"
 import { normalizeRotation, type RotationSettings } from "./rotation";
 import type {
   LeaveRequest,
+  LeaveSlotOverride,
   LeaveStatus,
   NewLeaveRequest,
   Personnel,
@@ -232,4 +233,53 @@ export async function updateRotation(settings: RotationSettings): Promise<Rotati
       .single(),
   );
   return normalizeRotation(data);
+}
+
+/* ------------------------------------------------------------------ */
+/* Leave slot overrides (date-range changes to the slot limit)         */
+/* ------------------------------------------------------------------ */
+
+export async function fetchLeaveSlotOverrides(): Promise<LeaveSlotOverride[]> {
+  const supabase = getSupabase();
+  if (!supabase) return localBackend.fetchLeaveSlotOverrides();
+  try {
+    const data = await run<LeaveSlotOverride[]>(
+      supabase.from("leave_slot_overrides").select("*").order("start_date"),
+    );
+    return data ?? [];
+  } catch (error) {
+    // Before the slot-overrides migration has been run the table doesn't
+    // exist yet — treat that as "no overrides" so the rest of the app works.
+    const message = error instanceof Error ? error.message : "";
+    if (/does not exist|schema cache|could not find the table/i.test(message)) return [];
+    throw error;
+  }
+}
+
+export async function createLeaveSlotOverride(input: {
+  start_date: string;
+  end_date: string;
+  max_slots: number;
+}): Promise<LeaveSlotOverride> {
+  const supabase = getSupabase();
+  if (!supabase) return localBackend.createLeaveSlotOverride(input);
+  requireAdmin();
+  return run<LeaveSlotOverride>(
+    supabase
+      .from("leave_slot_overrides")
+      .insert({
+        start_date: input.start_date,
+        end_date: input.end_date,
+        max_slots: input.max_slots,
+      })
+      .select("*")
+      .single(),
+  );
+}
+
+export async function deleteLeaveSlotOverride(id: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) return localBackend.deleteLeaveSlotOverride(id);
+  requireAdmin();
+  await run<null>(supabase.from("leave_slot_overrides").delete().eq("id", id));
 }

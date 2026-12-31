@@ -14,9 +14,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/useToast";
-import { useCreateLeaveRequest, useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
+import { useCreateLeaveRequest, useLeaveRequests, useLeaveSlotOverrides, usePersonnel, useRotation } from "@/hooks/useDutyData";
 import { formatDateDMY, formatDateRange, formatDateShort, parseDateDMY, todayString } from "@/lib/dates";
-import { fullDutyDates, slotsTakenOn } from "@/lib/leaveSlots";
+import { fullDutyDates, makeSlotLimit, slotsTakenOn } from "@/lib/leaveSlots";
 import { DEFAULT_ROTATION, describeRotation, dutyDatesInRange, nextDutyDates } from "@/lib/rotation";
 import type { LeaveRequest } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -111,10 +111,16 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
   );
 
   // Leave slots: duty days whose slots are already all taken (pending + approved).
-  const maxSlots = activeRotation.max_leave_slots;
+  // The limit per date comes from the rotation default, unless an admin set a
+  // date-range override for it.
+  const { data: slotOverrides = [] } = useLeaveSlotOverrides();
+  const slotLimit = useMemo(
+    () => makeSlotLimit(activeRotation, slotOverrides),
+    [activeRotation, slotOverrides],
+  );
   const fullDates = useMemo(
-    () => fullDutyDates(dutyDates, requests, maxSlots),
-    [dutyDates, requests, maxSlots],
+    () => fullDutyDates(dutyDates, requests, slotLimit),
+    [dutyDates, requests, slotLimit],
   );
 
   const approvedConflicts = useMemo(
@@ -176,7 +182,7 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
           title: "Request auto-rejected",
           description:
             created.admin_note ??
-            `No leave slots left for those duty days (maximum ${maxSlots} per duty day).`,
+            "No leave slots left for those duty days.",
           variant: "destructive",
         });
       } else {
@@ -294,12 +300,13 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
             </p>
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {dutyDates.slice(0, 12).map((date) => {
+                const limit = slotLimit(date);
                 const taken = slotsTakenOn(date, requests);
-                const isFull = taken >= maxSlots;
+                const isFull = taken >= limit;
                 return (
                   <li
                     key={date}
-                    title={`${taken} of ${maxSlots} leave slots used`}
+                    title={`${taken} of ${limit} leave slots used`}
                     className={cn(
                       "rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums",
                       isFull
@@ -307,7 +314,7 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
                         : "border-teal-700/20 bg-white/80 text-teal-900 dark:border-teal-300/25 dark:bg-teal-950/40 dark:text-teal-100",
                     )}
                   >
-                    {formatDateShort(date)} · {taken}/{maxSlots}
+                    {formatDateShort(date)} · {taken}/{limit}
                   </li>
                 );
               })}
@@ -316,15 +323,15 @@ function RequestForm({ defaultDate, defaultPersonnelId, onDone, onCancel }: Requ
               )}
             </ul>
             <p className="mt-2 text-xs opacity-80">
-              Leave slots per duty day: {maxSlots} (shown as used/total).
+              Leave slots are shown as used/total for each duty day.
             </p>
 
             {fullDates.length > 0 && (
               <p className="mt-3 flex items-start gap-2 font-medium text-rose-800 dark:text-rose-200">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
-                  No leave slots left on {fullDates.map(formatDateShort).join(", ")} — the maximum is {maxSlots}{" "}
-                  per duty day. Submitting this request will <span className="font-bold">auto-reject</span> it.
+                  No leave slots left on {fullDates.map(formatDateShort).join(", ")}. Submitting this request will{" "}
+                  <span className="font-bold">auto-reject</span> it.
                 </span>
               </p>
             )}

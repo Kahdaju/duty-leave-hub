@@ -21,7 +21,9 @@ import { LeaveRequestButton } from "@/components/LeaveRequestDialog";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { SlowConnectionNote } from "@/components/SlowConnectionNote";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
-import { useLeaveRequests, usePersonnel, useRotation } from "@/hooks/useDutyData";
+import { useLeaveRequests, useLeaveSlotOverrides, usePersonnel, useRotation } from "@/hooks/useDutyData";
+import { dutyStrengthOn, isWro, MIN_DUTY_PERSONNEL } from "@/lib/dutyStrength";
+import { makeSlotLimit } from "@/lib/leaveSlots";
 import {
   dayOfMonth,
   diffDays,
@@ -103,10 +105,22 @@ const Index = () => {
   const personnelQuery = usePersonnel();
   const requestsQuery = useLeaveRequests();
   const rotationQuery = useRotation();
+  const overridesQuery = useLeaveSlotOverrides();
 
   const personnel = personnelQuery.data ?? [];
   const requests = requestsQuery.data ?? [];
   const rotation = rotationQuery.data ?? DEFAULT_ROTATION;
+  const slotOverrides = overridesQuery.data ?? [];
+
+  // Effective leave-slot limit per date (rotation default, or an admin's date-range change).
+  const slotLimit = useMemo(() => makeSlotLimit(rotation, slotOverrides), [rotation, slotOverrides]);
+
+  // Personnel whose role is WRO (not counted towards the 24-person minimum, but shown in leave info).
+  const wroById = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const person of personnel) map.set(person.id, isWro(person));
+    return map;
+  }, [personnel]);
 
   const nextDuty = useMemo(() => nextDutyDates(today, 1, rotation)[0], [today, rotation]);
   const upcomingDuty = useMemo(() => nextDutyDates(today, 6, rotation), [today, rotation]);
@@ -129,10 +143,11 @@ const Index = () => {
   const selectedIsDuty = isDutyDate(selectedDate, rotation);
   const selectedHoliday = getPublicHoliday(selectedDate);
 
-  // Leave slots: how many leave slots are set per duty day, and how many the selected day has taken.
-  const maxSlots = rotation.max_leave_slots;
+  // Leave slots: the limit that applies on the selected date, and how many slots it has taken.
+  const selectedLimit = slotLimit(selectedDate);
   const selectedTaken = selectedApproved.length + selectedPending.length;
-  const selectedSlotsFull = selectedTaken >= maxSlots;
+  const selectedSlotsFull = selectedTaken >= selectedLimit;
+  const selectedStrength = dutyStrengthOn(selectedDate, personnel, requests);
   const selectedBeforeStart = selectedDate < rotation.anchor_date;
   const selectedIsPast = selectedDate < today;
 
@@ -150,7 +165,8 @@ const Index = () => {
     return dates.size;
   }, [requests, today, rotation]);
 
-  const isLoading = personnelQuery.isLoading || requestsQuery.isLoading || rotationQuery.isLoading;
+  const isLoading =
+    personnelQuery.isLoading || requestsQuery.isLoading || rotationQuery.isLoading || overridesQuery.isLoading;
   const isFetching = personnelQuery.isFetching || requestsQuery.isFetching || rotationQuery.isFetching;
   const error = personnelQuery.error ?? requestsQuery.error ?? rotationQuery.error;
 
@@ -316,6 +332,7 @@ const Index = () => {
                 rotation={rotation}
                 requests={requests}
                 personnel={personnel}
+                overrides={slotOverrides}
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
               />
@@ -354,9 +371,9 @@ const Index = () => {
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-3 py-2.5 text-sm">
                   <span className="font-medium">Leave slots</span>
                   <span className="flex items-center gap-2">
-                    {maxSlots > 0 && maxSlots <= 12 && (
+                    {selectedLimit > 0 && selectedLimit <= 12 && (
                       <span className="flex items-center gap-1" aria-hidden>
-                        {Array.from({ length: maxSlots }, (_, index) => (
+                        {Array.from({ length: selectedLimit }, (_, index) => (
                           <span
                             key={index}
                             className={cn(
@@ -373,7 +390,7 @@ const Index = () => {
                         selectedSlotsFull && "text-rose-700 dark:text-rose-300",
                       )}
                     >
-                      {selectedTaken} of {maxSlots} used
+                      {selectedTaken} of {selectedLimit} used
                     </span>
                     {selectedSlotsFull ? (
                       <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
@@ -381,10 +398,44 @@ const Index = () => {
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">
-                        {maxSlots - selectedTaken} left
+                        {selectedLimit - selectedTaken} left
                       </span>
                     )}
                   </span>
+                </div>
+              )}
+
+              {selectedIsDuty && (
+                <div className="grid gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-3 py-2.5 text-sm">
+                    <span className="font-medium">Duty strength</span>
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "font-semibold tabular-nums",
+                          selectedStrength.belowMinimum && "text-rose-700 dark:text-rose-300",
+                        )}
+                      >
+                        {selectedStrength.available} of {MIN_DUTY_PERSONNEL} minimum
+                      </span>
+                      {selectedStrength.belowMinimum ? (
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
+                          Short by {Math.abs(selectedStrength.balance)}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-900 dark:bg-teal-400/15 dark:text-teal-100">
+                          Met
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <p className="px-1 text-xs text-muted-foreground">
+                    {selectedStrength.counted} active personnel counted · {selectedStrength.onLeave} on approved
+                    leave · {selectedStrength.wro} WRO not counted
+                    {selectedStrength.pending > 0
+                      ? ` · ${selectedStrength.pending} pending request${selectedStrength.pending === 1 ? "" : "s"} would take this to ${selectedStrength.available - selectedStrength.pending}`
+                      : ""}
+                  </p>
                 </div>
               )}
 
@@ -414,7 +465,17 @@ const Index = () => {
                             className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2.5 dark:border-emerald-400/20 dark:bg-emerald-400/10"
                           >
                             <div className="min-w-0">
-                              <p className="font-medium">{nameById.get(request.personnel_id) ?? "Unknown"}</p>
+                              <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                                {nameById.get(request.personnel_id) ?? "Unknown"}
+                                {wroById.get(request.personnel_id) && (
+                                  <span
+                                    title="WRO — not counted towards the 24-person minimum"
+                                    className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-900 uppercase dark:bg-sky-400/15 dark:text-sky-100"
+                                  >
+                                    WRO
+                                  </span>
+                                )}
+                              </p>
                               {request.reason && (
                                 <p className="text-sm text-muted-foreground">{request.reason}</p>
                               )}
@@ -451,7 +512,17 @@ const Index = () => {
                             className="flex items-start justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 dark:border-amber-400/20 dark:bg-amber-400/10"
                           >
                             <div className="min-w-0">
-                              <p className="font-medium">{nameById.get(request.personnel_id) ?? "Unknown"}</p>
+                              <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                                {nameById.get(request.personnel_id) ?? "Unknown"}
+                                {wroById.get(request.personnel_id) && (
+                                  <span
+                                    title="WRO — not counted towards the 24-person minimum"
+                                    className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-900 uppercase dark:bg-sky-400/15 dark:text-sky-100"
+                                  >
+                                    WRO
+                                  </span>
+                                )}
+                              </p>
                               {request.reason && (
                                 <p className="text-sm text-muted-foreground">{request.reason}</p>
                               )}
@@ -498,8 +569,10 @@ const Index = () => {
                   const pending = dayRequests.filter((r) => r.status === "pending").length;
                   const isSelected = date === selectedDate;
                   const holiday = getPublicHoliday(date);
+                  const limit = slotLimit(date);
                   const taken = approved + pending;
-                  const slotsFull = taken >= maxSlots;
+                  const slotsFull = taken >= limit;
+                  const strength = dutyStrengthOn(date, personnel, requests);
                   return (
                     <button
                       key={date}
@@ -535,8 +608,9 @@ const Index = () => {
                           </span>
                         </span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-1.5 text-xs">
+                      <span className="flex flex-wrap shrink-0 items-center justify-end gap-1.5 text-xs">
                         <span
+                          title={`${taken} of ${limit} leave slots used`}
                           className={cn(
                             "rounded-full px-2 py-0.5 font-semibold tabular-nums",
                             slotsFull
@@ -544,11 +618,19 @@ const Index = () => {
                               : "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100",
                           )}
                         >
-                          {taken}/{maxSlots} slots
+                          {taken}/{limit} slots
                         </span>
-                        {slotsFull && (
-                          <span className="font-semibold text-rose-700 dark:text-rose-300">Full</span>
-                        )}
+                        <span
+                          title={`Duty strength: ${strength.available} available, minimum ${MIN_DUTY_PERSONNEL} (WRO not counted)`}
+                          className={cn(
+                            "rounded-full px-2 py-0.5 font-semibold tabular-nums",
+                            strength.belowMinimum
+                              ? "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {strength.available}/{MIN_DUTY_PERSONNEL}
+                        </span>
                       </span>
                     </button>
                   );
@@ -589,7 +671,14 @@ const Index = () => {
               <p className="text-muted-foreground">
                 Leave slots: up to <span className="font-medium text-foreground">{rotation.max_leave_slots}</span>{" "}
                 {rotation.max_leave_slots === 1 ? "person" : "people"} can be on leave on each duty day. Requests
-                that would exceed this are auto-rejected.
+                that would exceed this are auto-rejected. An admin can raise or lower the slots for specific
+                dates in Schedule settings.
+              </p>
+              <p className="text-muted-foreground">
+                Minimum duty strength: <span className="font-medium text-foreground">{MIN_DUTY_PERSONNEL}</span>{" "}
+                personnel per duty day. Staff whose role is{" "}
+                <span className="font-medium text-foreground">WRO</span> are not counted towards the minimum — they
+                still take leave and are listed in the leave information when they are away.
               </p>
               {canSeeRequests && (
                 <Button asChild variant="outline" size="sm" className="w-fit">

@@ -5,18 +5,26 @@
  * browser's localStorage so it remains fully usable for trying it out. Data
  * lives only on this device and is never synced.
  */
-import { autoRejectNote, fullDutyDates } from "./leaveSlots";
+import { autoRejectNote, fullDutyDates, makeSlotLimit } from "./leaveSlots";
 import {
   DEFAULT_ROTATION,
   dutyDatesInRange,
   normalizeRotation,
   type RotationSettings,
 } from "./rotation";
-import type { LeaveRequest, LeaveStatus, NewLeaveRequest, Personnel, PersonnelInput } from "./types";
+import type {
+  LeaveRequest,
+  LeaveSlotOverride,
+  LeaveStatus,
+  NewLeaveRequest,
+  Personnel,
+  PersonnelInput,
+} from "./types";
 
 const PERSONNEL_KEY = "dutyhub.demo.personnel";
 const REQUESTS_KEY = "dutyhub.demo.requests";
 const ROTATION_KEY = "dutyhub.demo.rotation";
+const SLOT_OVERRIDES_KEY = "dutyhub.demo.slot-overrides";
 
 /** The rotation + leave-slot settings stored for demo mode. */
 export function readDemoRotation(): RotationSettings {
@@ -189,8 +197,10 @@ export const localBackend = {
     // in the requested range already has all of its leave slots taken, the
     // request is stored as rejected with an explanatory note.
     const rotation = readDemoRotation();
+    const overrides = read<LeaveSlotOverride>(SLOT_OVERRIDES_KEY);
+    const limit = makeSlotLimit(rotation, overrides);
     const dutyDates = dutyDatesInRange(input.start_date, input.end_date, rotation);
-    const fullDates = fullDutyDates(dutyDates, requests, rotation.max_leave_slots);
+    const fullDates = fullDutyDates(dutyDates, requests, limit);
     const autoRejected = fullDates.length > 0;
 
     const request: LeaveRequest = {
@@ -200,7 +210,7 @@ export const localBackend = {
       end_date: input.end_date,
       reason: input.reason?.trim() || null,
       status: autoRejected ? "rejected" : "pending",
-      admin_note: autoRejected ? autoRejectNote(fullDates, rotation.max_leave_slots) : null,
+      admin_note: autoRejected ? autoRejectNote(fullDates) : null,
       going_overseas: input.going_overseas,
       ptls_start_date: input.going_overseas ? input.ptls_start_date : null,
       ptls_end_date: input.going_overseas ? input.ptls_end_date : null,
@@ -234,6 +244,36 @@ export const localBackend = {
     write(
       REQUESTS_KEY,
       read<LeaveRequest>(REQUESTS_KEY).filter((r) => r.id !== id),
+    );
+  },
+
+  async fetchLeaveSlotOverrides(): Promise<LeaveSlotOverride[]> {
+    return read<LeaveSlotOverride>(SLOT_OVERRIDES_KEY).sort((a, b) =>
+      a.start_date.localeCompare(b.start_date),
+    );
+  },
+
+  async createLeaveSlotOverride(input: {
+    start_date: string;
+    end_date: string;
+    max_slots: number;
+  }): Promise<LeaveSlotOverride> {
+    const overrides = read<LeaveSlotOverride>(SLOT_OVERRIDES_KEY);
+    const override: LeaveSlotOverride = {
+      id: uid(),
+      start_date: input.start_date,
+      end_date: input.end_date,
+      max_slots: input.max_slots,
+      created_at: new Date().toISOString(),
+    };
+    write(SLOT_OVERRIDES_KEY, [...overrides, override]);
+    return override;
+  },
+
+  async deleteLeaveSlotOverride(id: string): Promise<void> {
+    write(
+      SLOT_OVERRIDES_KEY,
+      read<LeaveSlotOverride>(SLOT_OVERRIDES_KEY).filter((o) => o.id !== id),
     );
   },
 

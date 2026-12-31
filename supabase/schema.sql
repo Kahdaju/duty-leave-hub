@@ -71,11 +71,30 @@ values (1, date '2027-01-02', 1, 2, 1)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------
+-- Leave slot overrides (date-range changes to the leave-slot limit)
+-- An admin can raise or lower the number of leave slots for specific dates.
+-- When ranges overlap, the most recently created one wins; dates outside
+-- every range use rotation_settings.max_leave_slots.
+-- ---------------------------------------------------------------------------
+create table if not exists public.leave_slot_overrides (
+  id uuid primary key default gen_random_uuid(),
+  start_date date not null,
+  end_date date not null,
+  max_slots integer not null check (max_slots between 0 and 99),
+  created_at timestamptz not null default now(),
+  constraint leave_slot_overrides_date_order check (end_date >= start_date)
+);
+
+create index if not exists leave_slot_overrides_dates_idx
+  on public.leave_slot_overrides (start_date, end_date);
+
+-- ---------------------------------------------------------------------------
 -- Row level security
 -- ---------------------------------------------------------------------------
 alter table public.personnel enable row level security;
 alter table public.leave_requests enable row level security;
 alter table public.rotation_settings enable row level security;
+alter table public.leave_slot_overrides enable row level security;
 
 -- Personnel ------------------------------------------------------------------
 drop policy if exists "personnel readable by everyone" on public.personnel;
@@ -115,8 +134,10 @@ create policy "anyone can submit a leave request"
 
 -- Leave slots: a new pending request that covers a duty day whose slots are
 -- already taken (pending + approved requests each hold a slot) is stored as
--- rejected with a note naming the full duty days. Runs BEFORE INSERT, so the
--- row returned by INSERT ... RETURNING already shows the outcome.
+-- rejected with a note naming the full duty days. The limit for each duty day
+-- is the latest matching leave_slot_overrides range, otherwise
+-- rotation_settings.max_leave_slots. Runs BEFORE INSERT, so the row returned
+-- by INSERT ... RETURNING already shows the outcome.
 create or replace function public.enforce_leave_slots()
 returns trigger
 language plpgsql
@@ -129,6 +150,7 @@ declare
   day_cursor date;
   day_diff integer;
   taken integer;
+  day_limit integer;
   full_days text[] := '{}';
 begin
   if new.status <> 'pending' then
@@ -140,7 +162,7 @@ begin
     from public.rotation_settings
    where id = 1;
 
-  if not found or cfg.max_leave_slots is null then
+  if not found then
     return new;
   end if;
 
@@ -153,13 +175,28 @@ begin
   while day_cursor <= new.end_date loop
     day_diff := day_cursor - cfg.anchor_date;
     if day_diff >= 0 and (day_diff % cycle) < cfg.on_days then
+      -- Effective limit for this duty day: the latest matching date-range
+      -- override, otherwise the default from rotation_settings.
+      select o.max_slots
+        into day_limit
+        from public.leave_slot_overrides o
+       where o.start_date <= day_cursor
+         and o.end_date >= day_cursor
+       order by o.created_at desc, o.id desc
+       limit 1;
+
+      if day_limit is null then
+        day_limit := cfg.max_leave_slots;
+      end if;
+
       select count(*)
         into taken
         from public.leave_requests lr
        where lr.status in ('pending', 'approved')
          and lr.start_date <= day_cursor
          and lr.end_date >= day_cursor;
-      if taken >= cfg.max_leave_slots then
+
+      if day_limit is not null and taken >= day_limit then
         full_days := array_append(full_days, to_char(day_cursor, 'DD/MM/YYYY'));
       end if;
     end if;
@@ -169,8 +206,7 @@ begin
   if array_length(full_days, 1) > 0 then
     new.status := 'rejected';
     new.admin_note := 'Auto-rejected: no leave slots left on '
-      || array_to_string(full_days, ', ')
-      || ' (maximum ' || cfg.max_leave_slots || ' per duty day).';
+      || array_to_string(full_days, ', ') || '.';
     new.reviewed_at := now();
   end if;
 
@@ -207,6 +243,20 @@ create policy "rotation readable by everyone"
 drop policy if exists "rotation managed by admins" on public.rotation_settings;
 create policy "rotation managed by admins"
   on public.rotation_settings for all
+  to authenticated
+  using (true)
+  with check (true);
+
+-- Leave slot overrides -------------------------------------------------------
+drop policy if exists "slot overrides readable by everyone" on public.leave_slot_overrides;
+create policy "slot overrides readable by everyone"
+  on public.leave_slot_overrides for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "slot overrides managed by admins" on public.leave_slot_overrides;
+create policy "slot overrides managed by admins"
+  on public.leave_slot_overrides for all
   to authenticated
   using (true)
   with check (true);

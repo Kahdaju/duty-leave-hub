@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateLong, formatMonthTitle, monthGrid, todayString } from "@/lib/dates";
+import { dutyStrengthOn, MIN_DUTY_PERSONNEL, type DutyStrength } from "@/lib/dutyStrength";
+import { makeSlotLimit } from "@/lib/leaveSlots";
 import { isDutyDate, type RotationSettings } from "@/lib/rotation";
 import { getPublicHoliday } from "@/lib/sgHolidays";
-import type { LeaveRequest, Personnel } from "@/lib/types";
+import type { LeaveRequest, LeaveSlotOverride, Personnel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -19,6 +21,8 @@ interface DutyCalendarProps {
   rotation: RotationSettings;
   requests: LeaveRequest[];
   personnel: Personnel[];
+  /** Date-range leave-slot changes set by an admin. */
+  overrides: LeaveSlotOverride[];
   selectedDate: string;
   onSelectDate: (date: string) => void;
 }
@@ -28,6 +32,7 @@ export function DutyCalendar({
   rotation,
   requests,
   personnel,
+  overrides,
   selectedDate,
   onSelectDate,
 }: DutyCalendarProps) {
@@ -67,6 +72,18 @@ export function DutyCalendar({
     }
     return info;
   }, [grid, rotation, requests, nameById]);
+
+  // Leave-slot limit per date (rotation default, unless an admin set a date-range change).
+  const slotLimit = useMemo(() => makeSlotLimit(rotation, overrides), [rotation, overrides]);
+
+  // Duty strength per duty date: non-WRO personnel available vs the minimum of 24.
+  const strengthByDate = useMemo(() => {
+    const map = new Map<string, DutyStrength>();
+    for (const date of grid) {
+      if (isDutyDate(date, rotation)) map.set(date, dutyStrengthOn(date, personnel, requests));
+    }
+    return map;
+  }, [grid, rotation, personnel, requests]);
 
   const shiftMonth = (delta: number) => {
     setView((current) => {
@@ -127,17 +144,25 @@ export function DutyCalendar({
           const approvedCount = info?.approved.length ?? 0;
           const pendingCount = info?.pending.length ?? 0;
           const holiday = getPublicHoliday(date);
-          const maxSlots = rotation.max_leave_slots;
+          const limit = slotLimit(date);
+          const strength = strengthByDate.get(date);
+          const belowMinimum = strength?.belowMinimum ?? false;
           const takenCount = approvedCount + pendingCount;
-          const slotsFull = duty && takenCount >= maxSlots;
+          const slotsFull = duty && takenCount >= limit;
 
           const labelParts = [formatDateLong(date)];
           if (isToday) labelParts.push("today");
           labelParts.push(duty ? "duty day" : "off duty");
           if (holiday) labelParts.push(`Singapore public holiday: ${holiday.name}`);
+          if (duty && strength) {
+            labelParts.push(
+              `duty strength: ${strength.available} of ${MIN_DUTY_PERSONNEL} minimum` +
+                (belowMinimum ? ` (short by ${Math.abs(strength.balance)})` : ""),
+            );
+          }
           if (duty) {
             labelParts.push(
-              `leave slots: ${takenCount} of ${maxSlots} used${slotsFull ? " (full)" : ""}`,
+              `leave slots: ${takenCount} of ${limit} used${slotsFull ? " (full)" : ""}`,
             );
           }
           if (duty && approvedCount > 0) {
@@ -201,11 +226,23 @@ export function DutyCalendar({
 
               {duty && inMonth && (
                 <span className="mt-auto flex items-center gap-1">
-                  <span className="hidden rounded-sm bg-teal-600/90 px-1 py-px text-[9px] leading-tight font-bold tracking-wider text-white uppercase sm:inline dark:bg-teal-400/90 dark:text-teal-950">
+                  <span
+                    title={
+                      belowMinimum && strength
+                        ? `Below the ${MIN_DUTY_PERSONNEL}-person minimum (${strength.available} available)`
+                        : `Duty day (minimum ${MIN_DUTY_PERSONNEL} personnel)`
+                    }
+                    className={cn(
+                      "hidden rounded-sm px-1 py-px text-[9px] leading-tight font-bold tracking-wider text-white uppercase sm:inline",
+                      belowMinimum
+                        ? "bg-rose-500"
+                        : "bg-teal-600/90 dark:bg-teal-400/90 dark:text-teal-950",
+                    )}
+                  >
                     On
                   </span>
                   <span
-                    title={`${takenCount} of ${maxSlots} leave slots used`}
+                    title={`${takenCount} of ${limit} leave slots used`}
                     className={cn(
                       "rounded-sm px-1 py-px text-[10px] leading-tight font-bold tabular-nums",
                       slotsFull
@@ -213,7 +250,7 @@ export function DutyCalendar({
                         : "bg-white/80 text-teal-900 dark:bg-teal-950/40 dark:text-teal-100",
                     )}
                   >
-                    {takenCount}/{maxSlots}
+                    {takenCount}/{limit}
                   </span>
                   {pendingCount > 0 && (
                     <span
@@ -232,6 +269,12 @@ export function DutyCalendar({
         <span className="flex items-center gap-1.5">
           <span className="inline-block size-3.5 rounded-sm border border-teal-600/30 bg-gradient-to-br from-teal-100 to-sky-100 dark:from-teal-400/25 dark:to-sky-400/15" />
           Duty day (24 h on)
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="rounded-sm bg-rose-500 px-1 text-[9px] leading-tight font-bold tracking-wider text-white uppercase">
+            On
+          </span>
+          Below the {MIN_DUTY_PERSONNEL}-person minimum (WRO not counted)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="rounded-sm bg-rose-500 px-1 text-[10px] leading-tight font-bold text-white">PH</span>

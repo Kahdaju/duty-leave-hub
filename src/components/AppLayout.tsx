@@ -119,7 +119,11 @@ function AdminMenu() {
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setRotationOpen(true)}>
+          <DropdownMenuItem
+            // Let the menu finish closing before the modal dialog opens — opening
+            // both at once leaves two modal layers fighting over focus/esc/pointer events.
+            onSelect={() => window.setTimeout(() => setRotationOpen(true), 0)}
+          >
             <CalendarClock aria-hidden />
             Schedule settings
           </DropdownMenuItem>

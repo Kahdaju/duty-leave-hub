@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createLeaveRequest,
+  createLeaveSlotOverride,
   createPersonnel,
   createPersonnelBulk,
   deleteLeaveRequest,
+  deleteLeaveSlotOverride,
   deletePersonnel,
   fetchLeaveRequests,
+  fetchLeaveSlotOverrides,
   fetchPersonnel,
   fetchRotation,
   reviewLeaveRequest,
@@ -19,6 +22,7 @@ export const queryKeys = {
   personnel: ["dutyhub", "personnel"] as const,
   leaveRequests: ["dutyhub", "leave-requests"] as const,
   rotation: ["dutyhub", "rotation"] as const,
+  slotOverrides: ["dutyhub", "slot-overrides"] as const,
 };
 
 /*
@@ -52,6 +56,33 @@ export function useRotation() {
     queryFn: fetchRotation,
     staleTime: 60_000,
     retry: false,
+  });
+}
+
+/** Date-range changes to the number of leave slots per duty day. */
+export function useLeaveSlotOverrides() {
+  return useQuery({
+    queryKey: queryKeys.slotOverrides,
+    queryFn: fetchLeaveSlotOverrides,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useCreateLeaveSlotOverride() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { start_date: string; end_date: string; max_slots: number }) =>
+      createLeaveSlotOverride(input),
+    onSuccess: () => invalidate([queryKeys.slotOverrides]),
+  });
+}
+
+export function useDeleteLeaveSlotOverride() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => deleteLeaveSlotOverride(id),
+    onSuccess: () => invalidate([queryKeys.slotOverrides]),
   });
 }
 

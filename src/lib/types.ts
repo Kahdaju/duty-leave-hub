@@ -6,6 +6,19 @@ export interface Personnel {
   created_at: string;
 }
 
+/**
+ * A date-range override for the number of leave slots per duty day.
+ * The latest matching override wins; dates outside every range use
+ * `rotation_settings.max_leave_slots`.
+ */
+export interface LeaveSlotOverride {
+  id: string;
+  start_date: string;
+  end_date: string;
+  max_slots: number;
+  created_at: string;
+}
+
 export type LeaveStatus = "pending" | "approved" | "rejected";
 
 export interface LeaveRequest {
