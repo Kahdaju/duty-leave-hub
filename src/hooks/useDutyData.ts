@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createLeaveRequest,
   createPersonnel,
+  createPersonnelBulk,
   deleteLeaveRequest,
   deletePersonnel,
   fetchLeaveRequests,
@@ -67,6 +68,14 @@ export function useCreatePersonnel() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: PersonnelInput) => createPersonnel(input),
+    onSuccess: () => invalidate([queryKeys.personnel]),
+  });
+}
+
+export function useImportPersonnel() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (inputs: PersonnelInput[]) => createPersonnelBulk(inputs),
     onSuccess: () => invalidate([queryKeys.personnel]),
   });
 }

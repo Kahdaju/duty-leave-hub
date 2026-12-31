@@ -132,6 +132,23 @@ export const localBackend = {
     return person;
   },
 
+  async createPersonnelBulk(inputs: PersonnelInput[]): Promise<Personnel[]> {
+    seedIfEmpty();
+    const people = read<Personnel>(PERSONNEL_KEY);
+    const now = new Date().toISOString();
+    const created: Personnel[] = inputs
+      .filter((input) => input.name.trim().length > 0)
+      .map((input) => ({
+        id: uid(),
+        name: input.name.trim(),
+        role: input.role?.trim() || null,
+        active: input.active ?? true,
+        created_at: now,
+      }));
+    write(PERSONNEL_KEY, [...people, ...created]);
+    return created;
+  },
+
   async updatePersonnel(id: string, patch: Partial<PersonnelInput>): Promise<Personnel> {
     const people = read<Personnel>(PERSONNEL_KEY);
     const index = people.findIndex((p) => p.id === id);

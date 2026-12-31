@@ -87,6 +87,24 @@ export async function createPersonnel(input: PersonnelInput): Promise<Personnel>
   );
 }
 
+/** Insert several people at once (used by the CSV import). */
+export async function createPersonnelBulk(inputs: PersonnelInput[]): Promise<Personnel[]> {
+  const cleaned = inputs
+    .map((input) => ({
+      name: input.name.trim(),
+      role: input.role?.trim() || null,
+      active: input.active ?? true,
+    }))
+    .filter((input) => input.name.length > 0);
+  if (cleaned.length === 0) return [];
+
+  const supabase = getSupabase();
+  if (!supabase) return localBackend.createPersonnelBulk(cleaned);
+  requireAdmin();
+  const data = await run<Personnel[]>(supabase.from("personnel").insert(cleaned).select("*"));
+  return data ?? [];
+}
+
 export async function updatePersonnel(
   id: string,
   patch: Partial<PersonnelInput>,

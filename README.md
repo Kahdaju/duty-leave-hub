@@ -71,9 +71,20 @@ Holiday dates get a rose tint, a **PH** tag and their own legend entry in the ca
 |---|---|---|
 | `/` — Schedule | Everyone | Duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), today / next-duty summary, upcoming duty days with their slots, a **Request leave** dialog, and the leave slots + leave list for the selected duty day. |
 | `/requests` — Requests | Admins only | All requests with status filters and search, plus **Approve / Reject / Delete** with a review note. |
-| `/personnel` — Personnel | Admins only | The roster with each person's upcoming approved leave and pending count; add, edit, deactivate or delete people. |
+| `/personnel` — Personnel | Admins only | The roster with each person's upcoming approved leave and pending count; add, edit, deactivate or delete people, or **Import CSV** to add several at once. |
 
 Guests who navigate to `/requests` or `/personnel` directly get an "Admins only" card with the sign-in button — no data is shown. The navigation links to those pages only appear after an admin signs in.
+
+### Importing personnel from CSV
+
+On the Personnel page an admin can press **Import CSV** to add several people at once:
+
+- **Upload a file** (`.csv`, up to 512 KB) or **paste the CSV text** into the box.
+- Columns are matched by their header: a **name** column (also matched as *full name, personnel, person, staff, officer*) and an optional **role** column (also matched as *rank, position, appointment, title, designation, post*). With no header row, the first column is the name and the second the role. Quoted fields, commas inside quotes, CRLF and a UTF-8 BOM are handled.
+- A **preview** shows exactly what will happen before anything is saved: *N to add*, *already on the roster* (skipped by name, case-insensitive), *duplicate rows in the file* (skipped) and any rows skipped with a reason and line number (e.g. a missing name, or a name over 80 characters).
+- Pressing **Add N people** inserts them in one go under the admin's session (new people are active); the roster refreshes immediately. Re-importing the same file is harmless — everyone is recognised as already on the roster.
+
+The parsing lives in `src/lib/csv.ts`; the dialog is `src/components/PersonnelImportDialog.tsx`.
 
 ### Admin sign-in
 
@@ -161,6 +172,7 @@ npm run build    # production build into dist/
 src/
   lib/
     dates.ts            date-only helpers (UTC-safe YYYY-MM-DD math + formatting)
+    csv.ts              CSV reader + personnel mapping for the roster import
     rotation.ts         isDutyDate, dutyDatesInRange, nextDutyDates, normalizeRotation, defaults
     leaveSlots.ts       leave-slot rules (slots taken on a date, full duty dates, auto-reject note)
     sgHolidays.ts       Singapore public holidays (MOM), getPublicHoliday()
@@ -181,6 +193,7 @@ src/
     DateField.tsx              DD/MM/YYYY date input with masking + optional native picker
     RequestStatusBadge.tsx
     PersonnelFormDialog.tsx
+    PersonnelImportDialog.tsx  admin CSV import with preview (add / skip / issues)
     DbErrorAlert.tsx           error banner with Try again
     SlowConnectionNote.tsx     "still waiting for the database" notice + retry
   hooks/

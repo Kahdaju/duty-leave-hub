@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSeoMeta } from "@unhead/react";
-import { Loader2, Pencil, Trash2, UserRoundPlus, UserRoundX, Users } from "lucide-react";
+import { Loader2, Pencil, Trash2, Upload, UserRoundPlus, UserRoundX, Users } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { PersonnelFormDialog } from "@/components/PersonnelFormDialog";
+import { PersonnelImportDialog } from "@/components/PersonnelImportDialog";
 import { SlowConnectionNote } from "@/components/SlowConnectionNote";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import {
@@ -62,6 +63,7 @@ const PersonnelPage = () => {
 
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Personnel | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const sorted = useMemo(
     () =>
@@ -153,10 +155,16 @@ const PersonnelPage = () => {
           </p>
         </div>
         {ready && isAdmin && (
-          <Button size="lg" onClick={() => setFormTarget({ mode: "new" })}>
-            <UserRoundPlus aria-hidden />
-            Add personnel
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="lg" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload aria-hidden />
+              Import CSV
+            </Button>
+            <Button size="lg" onClick={() => setFormTarget({ mode: "new" })}>
+              <UserRoundPlus aria-hidden />
+              Add personnel
+            </Button>
+          </div>
         )}
       </header>
 
@@ -199,10 +207,16 @@ const PersonnelPage = () => {
                 : "An admin needs to add people to the roster before leave requests can be made."}
             </p>
             {ready && isAdmin && (
-              <Button onClick={() => setFormTarget({ mode: "new" })}>
-                <UserRoundPlus aria-hidden />
-                Add the first person
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button onClick={() => setFormTarget({ mode: "new" })}>
+                  <UserRoundPlus aria-hidden />
+                  Add the first person
+                </Button>
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <Upload aria-hidden />
+                  Import CSV
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>
@@ -325,6 +339,8 @@ const PersonnelPage = () => {
           onClose={() => setFormTarget(null)}
         />
       )}
+
+      {importOpen && <PersonnelImportDialog onClose={() => setImportOpen(false)} />}
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
