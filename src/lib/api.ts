@@ -316,6 +316,20 @@ export async function fetchLeaveSlotOverrides(): Promise<LeaveSlotOverride[]> {
   }
 }
 
+/**
+ * The date-range override feature needs one extra database object. Turn a
+ * "table missing / schema cache" failure into instructions the admin can act on.
+ */
+function explainMissingSlotOverrides(error: unknown): Error | null {
+  const message = error instanceof Error ? error.message : "";
+  if (/leave_slot_overrides|schema cache|could not find the table/i.test(message)) {
+    return new Error(
+      "Your Supabase project is missing the leave_slot_overrides table. Run supabase/migrations/2026-12-31_slot_overrides.sql in the SQL Editor (SQL Editor → New query → paste → Run), then try again.",
+    );
+  }
+  return null;
+}
+
 export async function createLeaveSlotOverride(input: {
   start_date: string;
   end_date: string;
@@ -324,22 +338,30 @@ export async function createLeaveSlotOverride(input: {
   const supabase = getSupabase();
   if (!supabase) return localBackend.createLeaveSlotOverride(input);
   requireAdmin();
-  return run<LeaveSlotOverride>(
-    supabase
-      .from("leave_slot_overrides")
-      .insert({
-        start_date: input.start_date,
-        end_date: input.end_date,
-        max_slots: input.max_slots,
-      })
-      .select("*")
-      .single(),
-  );
+  try {
+    return await run<LeaveSlotOverride>(
+      supabase
+        .from("leave_slot_overrides")
+        .insert({
+          start_date: input.start_date,
+          end_date: input.end_date,
+          max_slots: input.max_slots,
+        })
+        .select("*")
+        .single(),
+    );
+  } catch (error) {
+    throw explainMissingSlotOverrides(error) ?? error;
+  }
 }
 
 export async function deleteLeaveSlotOverride(id: string): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) return localBackend.deleteLeaveSlotOverride(id);
   requireAdmin();
-  await run<null>(supabase.from("leave_slot_overrides").delete().eq("id", id));
+  try {
+    await run<null>(supabase.from("leave_slot_overrides").delete().eq("id", id));
+  } catch (error) {
+    throw explainMissingSlotOverrides(error) ?? error;
+  }
 }

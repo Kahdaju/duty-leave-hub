@@ -41,6 +41,8 @@ In **Schedule settings** → *Leave slot changes by date range* an admin can add
 
 The auto-reject trigger and every slot count in the app use the **effective limit for that date**, so a duty day inside a range shows and enforces the range's number. Changing the ranges does not re-decide requests that already exist.
 
+This needs the `leave_slot_overrides` table from [`supabase/migrations/2026-12-31_slot_overrides.sql`](supabase/migrations/2026-12-31_slot_overrides.sql) (it also teaches the auto-reject trigger to use the per-date limit). Until that migration has been run the app keeps using the default limit, and saving a range explains that the table is missing.
+
 ### Minimum duty strength (24) and WRO
 
 Each duty day should have at least **24 personnel available** (`MIN_DUTY_PERSONNEL` in `src/lib/dutyStrength.ts`).
@@ -52,7 +54,10 @@ Each duty day should have at least **24 personnel available** (`MIN_DUTY_PERSONN
 
 ### Request form details
 
-- **Dates are entered and shown as DD/MM/YYYY** everywhere in the app (the request form and the rotation settings), regardless of the browser's locale. The fields mask digits as you type (`02012027` becomes `02/01/2027`), validate real calendar dates, and the calendar button on the right opens the browser's date picker where available.
+- **Dates are entered and shown as DD/MM/YYYY** everywhere — the request form (leave + PTLS), the admin edit dialog and the rotation settings — regardless of the browser's locale. Native date inputs follow the OS language, so `src/components/DateField.tsx` replaces them with a text field plus a custom picker:
+  - typing masks the digits into `02/01/2027` as they go, and anything that isn't a real calendar date is rejected;
+  - the calendar button opens a built-in month grid (`MonthCalendar.tsx`) — day numbers only, prev/next month, today outlined, selected day marked, Singapore public holidays dotted — which writes straight back as DD/MM/YYYY;
+  - picking a start day keeps the end day from falling behind it.
 - **Going Overseas.** A checkbox under the dates. When it is ticked, a section titled **"Enter PTLS Start and End date"** appears with *PTLS start date* and *PTLS end date* fields (also DD/MM/YYYY). PTLS dates are required and must be in order when the box is checked; leaving the box unticked submits the request without PTLS dates.
 - Stored in `leave_requests` as `going_overseas` (boolean), `ptls_start_date` and `ptls_end_date` (dates, null unless overseas). The database enforces consistency with a check constraint.
 - Overseas requests are shown with a "Going overseas · PTLS …" badge on the Schedule page and on the Requests page.
@@ -223,6 +228,8 @@ src/
     RequestStatusBadge.tsx
     PersonnelFormDialog.tsx
     PersonnelImportDialog.tsx  admin CSV import with preview (add / skip / issues)
+    DateField.tsx              DD/MM/YYYY input + custom month-grid picker
+    MonthCalendar.tsx          month grid used by every date field's calendar button
     LeaveEditDialog.tsx        admin edit of an existing request (incl. approved ones)
     LeaveLookup.tsx            "Check your leave" search on the Schedule page (no sign-in)
     DbErrorAlert.tsx           error banner with Try again

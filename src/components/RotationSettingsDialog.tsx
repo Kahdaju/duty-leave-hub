@@ -319,6 +319,12 @@ function SlotOverridesSection() {
           during an exercise. Duty days outside these ranges use the default of {defaultLimit}{" "}
           slot{defaultLimit === 1 ? "" : "s"}. Auto-reject uses the limit that applies on each duty day.
         </p>
+        <p className="text-xs text-muted-foreground">
+          This needs one extra database object (<code className="rounded bg-muted px-1">leave_slot_overrides</code>).
+          If saving fails with "Could not find the table", run{" "}
+          <code className="rounded bg-muted px-1">supabase/migrations/2026-12-31_slot_overrides.sql</code> in the
+          Supabase SQL Editor once, then try again.
+        </p>
       </div>
 
       {overrides.length > 0 ? (
