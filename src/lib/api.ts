@@ -7,11 +7,13 @@
  * All Supabase requests are bounded by a timeout so a slow or unreachable
  * project surfaces a clear error instead of leaving the UI spinning forever.
  */
+import { isValidDateString } from "./dates";
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { localBackend, readDemoRotation, writeDemoRotation } from "./localStore";
 import { normalizeRotation, type RotationSettings } from "./rotation";
 import type {
   LeaveRequest,
+  LeaveRequestPatch,
   LeaveSlotOverride,
   LeaveStatus,
   NewLeaveRequest,
@@ -190,6 +192,64 @@ export async function reviewLeaveRequest(
       .eq("id", id)
       .select("*")
       .single(),
+  );
+}
+
+/**
+ * Admin edit of an existing request — used to correct a leave that has already
+ * been approved (person, dates, reason, overseas/PTLS, status and admin note).
+ */
+export async function updateLeaveRequest(id: string, patch: LeaveRequestPatch): Promise<LeaveRequest> {
+  const supabase = getSupabase();
+  if (!supabase) return localBackend.updateLeaveRequest(id, patch);
+  requireAdmin();
+
+  const changes: Record<string, unknown> = {};
+
+  if (patch.personnel_id !== undefined) {
+    if (!patch.personnel_id) throw new Error("A person is required.");
+    changes.personnel_id = patch.personnel_id;
+  }
+
+  if (patch.start_date !== undefined || patch.end_date !== undefined) {
+    const start = patch.start_date ?? "";
+    const end = patch.end_date ?? "";
+    if (!isValidDateString(start) || !isValidDateString(end)) {
+      throw new Error("Check the dates: both are needed in DD/MM/YYYY form.");
+    }
+    if (end < start) throw new Error("The last day can't be before the first day.");
+    changes.start_date = start;
+    changes.end_date = end;
+  }
+
+  if (patch.reason !== undefined) changes.reason = patch.reason?.trim() || null;
+  if (patch.admin_note !== undefined) changes.admin_note = patch.admin_note?.trim() || null;
+
+  if (patch.status !== undefined) {
+    changes.status = patch.status;
+    changes.reviewed_at = patch.status === "pending" ? null : new Date().toISOString();
+  }
+
+  if (
+    patch.going_overseas !== undefined ||
+    patch.ptls_start_date !== undefined ||
+    patch.ptls_end_date !== undefined
+  ) {
+    const overseas = patch.going_overseas ?? false;
+    const ptlsStart = overseas ? patch.ptls_start_date ?? null : null;
+    const ptlsEnd = overseas ? patch.ptls_end_date ?? null : null;
+    if (overseas && (!ptlsStart || !ptlsEnd || ptlsEnd < ptlsStart)) {
+      throw new Error("Enter the PTLS start and end dates for an overseas request.");
+    }
+    changes.going_overseas = overseas;
+    changes.ptls_start_date = ptlsStart;
+    changes.ptls_end_date = ptlsEnd;
+  }
+
+  if (Object.keys(changes).length === 0) throw new Error("Nothing to change.");
+
+  return run<LeaveRequest>(
+    supabase.from("leave_requests").update(changes).eq("id", id).select("*").single(),
   );
 }
 

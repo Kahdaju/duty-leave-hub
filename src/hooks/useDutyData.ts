@@ -12,10 +12,11 @@ import {
   fetchPersonnel,
   fetchRotation,
   reviewLeaveRequest,
+  updateLeaveRequest,
   updatePersonnel,
   updateRotation,
 } from "@/lib/api";
-import type { LeaveStatus, NewLeaveRequest, PersonnelInput } from "@/lib/types";
+import type { LeaveRequestPatch, LeaveStatus, NewLeaveRequest, PersonnelInput } from "@/lib/types";
 import type { RotationSettings } from "@/lib/rotation";
 
 export const queryKeys = {
@@ -148,6 +149,16 @@ export function useReviewLeaveRequest() {
       status: Exclude<LeaveStatus, "pending">;
       adminNote: string | null;
     }) => reviewLeaveRequest(id, status, adminNote),
+    onSuccess: () => invalidate([queryKeys.leaveRequests]),
+  });
+}
+
+/** Admin edit of an existing request (person, dates, notes, status). */
+export function useUpdateLeaveRequest() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: LeaveRequestPatch }) =>
+      updateLeaveRequest(id, patch),
     onSuccess: () => invalidate([queryKeys.leaveRequests]),
   });
 }

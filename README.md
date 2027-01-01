@@ -84,11 +84,21 @@ Holiday dates get a rose tint, a **PH** tag and their own legend entry in the ca
 
 | Route | Who sees it | What it does |
 |---|---|---|
-| `/` — Schedule | Everyone | Hero with the next duty day, a slim at-a-glance summary strip (today, pending requests, approved leave ahead, roster), the duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), then below the calendar a list-style detail section for the selected day: leave slots, duty strength, and the **Leave on this duty day** list (approved first, then pending, with WRO / overseas / reason / admin note and status). The hero also has the **Request leave** dialog for guests. |
-| `/requests` — Requests | Admins only | All requests with status filters and search, plus **Approve / Reject / Delete** with a review note. |
+| `/` — Schedule | Everyone | Hero with the next duty day, a slim at-a-glance summary strip (today, pending requests, approved leave ahead, roster), a **Check your leave** search, the duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), then below the calendar a list-style detail section for the selected day: leave slots, duty strength, and the **Leave on this duty day** list (approved first, then pending, with WRO / overseas / reason / admin note and status). The hero also has the **Request leave** dialog for guests. |
+| `/requests` — Requests | Admins only | One compact row per request (no big cards): name + role + WRO tag, status badge, date range with duty-day count, reason / overseas PTLS / admin note, and **Approve · Reject · Edit · Delete** actions. Status filter pills, a month selector (defaults to the current month) and a search box that matches names, reasons, statuses or any duty date (`05/01/2027`). **Edit** opens a dialog for changing person, dates, reason, overseas/PTLS, status and note — including leave that has already been approved. |
 | `/personnel` — Personnel | Admins only | The roster with each person's upcoming approved leave and pending count; add, edit, deactivate or delete people, or **Import CSV** to add several at once. |
 
 Guests who navigate to `/requests` or `/personnel` directly get an "Admins only" card with the sign-in button — no data is shown. The navigation links to those pages only appear after an admin signs in.
+
+### Checking leave (everyone)
+
+Right above the duty calendar there is a **Check your leave** search that needs no sign-in:
+
+- Type a **name** (partial matches are fine) to see that person's approved and pending leave, upcoming first.
+- Type a **duty date** as `DD/MM/YYYY`, `D-M-YYYY` or `YYYY-MM-DD` (e.g. `05/01/2027`) to see everyone off on that day, with the holiday name when it is a public holiday.
+- Each result row shows status, the date range, the duty days it covers, and reason / *Going overseas · PTLS …* / admin note. WRO staff are tagged.
+
+The same box powers the Requests page search, which additionally filters by month (default: the current month, or **All months**) and can match statuses, reasons and any covered duty date.
 
 ### Importing personnel from CSV
 
@@ -120,6 +130,7 @@ There is no Admin page — no connection form, no keys, no setup SQL, no demo-da
 | Submit a leave request | ✅ (always saved as `pending`) | ✅ |
 | Open the Requests and Personnel pages | ❌ | ✅ |
 | Approve / reject / delete requests | ❌ | ✅ |
+| Edit an existing request (person, dates, reason, overseas/PTLS, status, note) after approval | ❌ | ✅ |
 | Add, edit, deactivate, delete personnel | ❌ | ✅ |
 | Change rotation settings | ❌ | ✅ |
 | Set the maximum number of leave slots per duty day (and per date range) | ❌ | ✅ |
@@ -212,6 +223,8 @@ src/
     RequestStatusBadge.tsx
     PersonnelFormDialog.tsx
     PersonnelImportDialog.tsx  admin CSV import with preview (add / skip / issues)
+    LeaveEditDialog.tsx        admin edit of an existing request (incl. approved ones)
+    LeaveLookup.tsx            "Check your leave" search on the Schedule page (no sign-in)
     DbErrorAlert.tsx           error banner with Try again
     SlowConnectionNote.tsx     "still waiting for the database" notice + retry
   hooks/

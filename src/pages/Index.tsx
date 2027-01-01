@@ -7,6 +7,7 @@ import { DbErrorAlert } from "@/components/DbErrorAlert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DutyCalendar } from "@/components/DutyCalendar";
+import { LeaveLookup } from "@/components/LeaveLookup";
 import { LeaveRequestButton } from "@/components/LeaveRequestDialog";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { SlowConnectionNote } from "@/components/SlowConnectionNote";
@@ -289,6 +290,9 @@ const Index = () => {
           />
         </dl>
       </section>
+
+      {/* Check your leave (everyone, no sign-in needed) --------------------- */}
+      <LeaveLookup />
 
       {/* Duty calendar --------------------------------------------------- */}
       <Card>

@@ -38,6 +38,19 @@ export interface LeaveRequest {
   reviewed_at: string | null;
 }
 
+/** Fields an admin can change on an existing request (used by the edit dialog). */
+export interface LeaveRequestPatch {
+  personnel_id?: string;
+  start_date?: string;
+  end_date?: string;
+  reason?: string | null;
+  status?: LeaveStatus;
+  admin_note?: string | null;
+  going_overseas?: boolean;
+  ptls_start_date?: string | null;
+  ptls_end_date?: string | null;
+}
+
 export interface NewLeaveRequest {
   personnel_id: string;
   start_date: string;

@@ -14,6 +14,7 @@ import {
 } from "./rotation";
 import type {
   LeaveRequest,
+  LeaveRequestPatch,
   LeaveSlotOverride,
   LeaveStatus,
   NewLeaveRequest,
@@ -234,6 +235,43 @@ export const localBackend = {
       status,
       admin_note: adminNote?.trim() || null,
       reviewed_at: new Date().toISOString(),
+    };
+    requests[index] = updated;
+    write(REQUESTS_KEY, requests);
+    return updated;
+  },
+
+  async updateLeaveRequest(id: string, patch: LeaveRequestPatch): Promise<LeaveRequest> {
+    const requests = read<LeaveRequest>(REQUESTS_KEY);
+    const index = requests.findIndex((r) => r.id === id);
+    if (index === -1) throw new Error("Leave request not found.");
+
+    const overseasTouched =
+      patch.going_overseas !== undefined ||
+      patch.ptls_start_date !== undefined ||
+      patch.ptls_end_date !== undefined;
+    const overseas = patch.going_overseas ?? false;
+
+    const updated: LeaveRequest = {
+      ...requests[index],
+      ...(patch.personnel_id !== undefined ? { personnel_id: patch.personnel_id } : {}),
+      ...(patch.start_date !== undefined ? { start_date: patch.start_date } : {}),
+      ...(patch.end_date !== undefined ? { end_date: patch.end_date } : {}),
+      ...(patch.reason !== undefined ? { reason: patch.reason?.trim() || null } : {}),
+      ...(patch.admin_note !== undefined ? { admin_note: patch.admin_note?.trim() || null } : {}),
+      ...(patch.status !== undefined
+        ? {
+            status: patch.status,
+            reviewed_at: patch.status === "pending" ? null : new Date().toISOString(),
+          }
+        : {}),
+      ...(overseasTouched
+        ? {
+            going_overseas: overseas,
+            ptls_start_date: overseas ? patch.ptls_start_date ?? null : null,
+            ptls_end_date: overseas ? patch.ptls_end_date ?? null : null,
+          }
+        : {}),
     };
     requests[index] = updated;
     write(REQUESTS_KEY, requests);
