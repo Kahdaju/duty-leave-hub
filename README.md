@@ -32,7 +32,7 @@ Each duty day has a configurable number of **leave slots** — how many people m
 - **Auto-reject:** when a new request covers a duty day whose slots are all taken, it is saved as `rejected` with the note *"Auto-rejected: no leave slots left on DD/MM/YYYY (maximum N per duty day)."* — the visitor sees "Request auto-rejected" straight after submitting, and the request appears as Rejected on the Requests page.
 - The rule is enforced **in the database** by a `BEFORE INSERT` trigger (`enforce_leave_slots`), so it applies however a request is submitted; the app mirrors it for the previews and demo mode (`src/lib/leaveSlots.ts`).
 - Changing the limit does **not** re-decide requests that already exist.
-- **Schedule page:** every duty day shows `used/total` leave slots — on the calendar cells (e.g. `1/2`, red when full), in the selected-day panel ("Leave slots: 1 of 2 used · 1 left", with dots), in the Upcoming duty days list (`1/2 slots` · Full), and in the "How the rotation works" card. The request form shows each duty day as `date · used/total` and warns when a day is full.
+- **Schedule page:** every duty day shows `used/total` leave slots — on the calendar cells (e.g. `1/2`, red when full) and in the list-style detail below the calendar ("Leave slots: 1 of 2 used · 1 left", with dots). The request form shows each duty day as `date · used/total` and warns when a day is full.
 - **Requests page:** rejected auto-rejections keep the explanatory admin note.
 
 #### Raising or lowering the slots for a date range
@@ -47,7 +47,7 @@ Each duty day should have at least **24 personnel available** (`MIN_DUTY_PERSONN
 
 - **Available** = active personnel **not on approved leave** for that day. Pending requests don't reduce it, but the Schedule panel notes how many pending requests would.
 - **WRO:** personnel whose role is **WRO** (any case) are **not counted** towards the minimum — neither in the headcount nor in a shortfall. They still take leave like everyone else (their leave uses a leave slot) and **their names are still listed in the leave information** on the Schedule page, marked with a small `WRO` tag.
-- **Schedule page:** the selected duty day shows *Duty strength — X of 24 minimum* with a **Met** / **Short by N** badge and a line like *"8 active personnel counted · 1 on approved leave · 1 WRO not counted"*. The calendar's **ON** tag turns red when a duty day is below the minimum, upcoming duty days show an `X/24` chip, and screen readers hear the strength in each day's label.
+- **Schedule page:** the selected duty day shows *Duty strength — X of 24 minimum* with a **Met** / **Short by N** badge and a line like *"8 active personnel counted · 1 on approved leave · 1 WRO not counted"*. The calendar's **ON** tag turns red when a duty day is below the minimum, and screen readers hear the strength in each day's label.
 - The minimum is a fixed rule of 24 (change the constant in `src/lib/dutyStrength.ts` if it ever changes).
 
 ### Request form details
@@ -84,7 +84,7 @@ Holiday dates get a rose tint, a **PH** tag and their own legend entry in the ca
 
 | Route | Who sees it | What it does |
 |---|---|---|
-| `/` — Schedule | Everyone | Duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), today / next-duty summary, upcoming duty days with their slots, a **Request leave** dialog, and the leave slots + leave list for the selected duty day. |
+| `/` — Schedule | Everyone | Hero with the next duty day, a slim at-a-glance summary strip (today, pending requests, approved leave ahead, roster), the duty calendar (duty days shaded, `used/total` leave slots, PH tags, pending dots), then below the calendar a list-style detail section for the selected day: leave slots, duty strength, and the **Leave on this duty day** list (approved first, then pending, with WRO / overseas / reason / admin note and status). The hero also has the **Request leave** dialog for guests. |
 | `/requests` — Requests | Admins only | All requests with status filters and search, plus **Approve / Reject / Delete** with a review note. |
 | `/personnel` — Personnel | Admins only | The roster with each person's upcoming approved leave and pending count; add, edit, deactivate or delete people, or **Import CSV** to add several at once. |
 

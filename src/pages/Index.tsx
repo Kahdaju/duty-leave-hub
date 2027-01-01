@@ -1,17 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSeoMeta } from "@unhead/react";
-import {
-  ArrowRight,
-  CalendarCheck2,
-  CalendarClock,
-  CalendarPlus,
-  Clock3,
-  RadioTower,
-  ShieldCheck,
-  UserRoundCheck,
-  Users,
-} from "lucide-react";
+import { ArrowRight, RadioTower } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DbErrorAlert } from "@/components/DbErrorAlert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +20,6 @@ import {
   formatDateDMY,
   formatDateLong,
   formatDateMedium,
-  formatDateShort,
   formatMonthShort,
   formatWeekday,
   todayString,
@@ -53,40 +42,16 @@ function countdownLabel(date: string, today: string): string {
   return `In ${days} days`;
 }
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  hint,
-  tone = "default",
-}: {
-  icon: typeof Users;
-  label: string;
-  value: string;
-  hint: string;
-  tone?: "default" | "good" | "warn";
-}) {
+/** One row of the at-a-glance summary strip. */
+function SummaryItem({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <Card className="gap-4 py-5">
-      <CardContent className="flex items-start gap-3 px-5">
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl",
-            tone === "good" && "bg-teal-100 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200",
-            tone === "warn" && "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200",
-            tone === "default" && "bg-secondary text-secondary-foreground",
-          )}
-          aria-hidden
-        >
-          <Icon className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{label}</p>
-          <p className="mt-0.5 text-2xl leading-tight font-semibold tracking-tight">{value}</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="bg-card px-4 py-3">
+      <dt className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium">
+        {value}
+        <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
+      </dd>
+    </div>
   );
 }
 
@@ -123,7 +88,6 @@ const Index = () => {
   }, [personnel]);
 
   const nextDuty = useMemo(() => nextDutyDates(today, 1, rotation)[0], [today, rotation]);
-  const upcomingDuty = useMemo(() => nextDutyDates(today, 6, rotation), [today, rotation]);
   const onDutyToday = isDutyDate(today, rotation);
 
   const [selectedDate, setSelectedDate] = useState<string>(() => nextDutyDates(today, 1, DEFAULT_ROTATION)[0] ?? today);
@@ -170,6 +134,49 @@ const Index = () => {
   const isFetching = personnelQuery.isFetching || requestsQuery.isFetching || rotationQuery.isFetching;
   const error = personnelQuery.error ?? requestsQuery.error ?? rotationQuery.error;
 
+  // One compact row per leave request, used in the list under the calendar.
+  const renderLeaveRow = (request: LeaveRequest) => {
+    const isApproved = request.status === "approved";
+    return (
+      <li key={request.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span
+            className={cn("mt-1.5 size-2 shrink-0 rounded-full", isApproved ? "bg-emerald-500" : "bg-amber-500")}
+            aria-hidden
+          />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+              {nameById.get(request.personnel_id) ?? "Unknown"}
+              {wroById.get(request.personnel_id) && (
+                <span
+                  title="WRO — not counted towards the 24-person minimum"
+                  className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-900 uppercase dark:bg-sky-400/15 dark:text-sky-100"
+                >
+                  WRO
+                </span>
+              )}
+            </p>
+            {(request.reason || request.admin_note || request.going_overseas) && (
+              <p className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {request.reason && <span>{request.reason}</span>}
+                {request.going_overseas && (
+                  <span className="text-rose-800 dark:text-rose-200">
+                    Going overseas
+                    {request.ptls_start_date && request.ptls_end_date
+                      ? ` · PTLS ${formatDateDMY(request.ptls_start_date)} – ${formatDateDMY(request.ptls_end_date)}`
+                      : ""}
+                  </span>
+                )}
+                {request.admin_note && <span>Admin: {request.admin_note}</span>}
+              </p>
+            )}
+          </div>
+        </div>
+        <RequestStatusBadge status={request.status} />
+      </li>
+    );
+  };
+
   return (
     <div className="grid gap-8">
       {/* Hero ------------------------------------------------------------ */}
@@ -191,10 +198,6 @@ const Index = () => {
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
               Duty leave, without the group chat.
             </h1>
-            <p className="mt-3 max-w-xl text-slate-300 sm:text-lg">
-              Every third day is a 24-hour duty day, starting {formatDateLong(rotation.anchor_date)}. Check the
-              schedule, see who is on leave, and file a request in under a minute.
-            </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <LeaveRequestButton
                 size="lg"
@@ -242,23 +245,6 @@ const Index = () => {
               <p className="mt-3 text-slate-300">The rotation has not been configured yet.</p>
             )}
 
-            {upcomingDuty.length > 1 && (
-              <div className="mt-5 border-t border-white/10 pt-4">
-                <p className="text-[11px] font-semibold tracking-[0.16em] text-slate-400 uppercase">
-                  Coming up
-                </p>
-                <ul className="mt-2 flex flex-wrap gap-1.5">
-                  {upcomingDuty.slice(1).map((date) => (
-                    <li
-                      key={date}
-                      className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-medium text-slate-200 tabular-nums"
-                    >
-                      {formatDateShort(date)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -272,426 +258,192 @@ const Index = () => {
 
       <SlowConnectionNote active={isLoading || isFetching} />
 
-      {/* Stats ----------------------------------------------------------- */}
-      <section aria-label="At a glance" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={onDutyToday ? CalendarCheck2 : CalendarClock}
-          tone={onDutyToday ? "good" : "default"}
-          label="Today"
-          value={onDutyToday ? "On duty" : "Off duty"}
-          hint={
-            onDutyToday
-              ? "A 24-hour duty day is running"
-              : nextDuty
-                ? `Next duty day ${formatDateMedium(nextDuty)}`
-                : "No duty day scheduled"
-          }
-        />
-        <StatCard
-          icon={Clock3}
-          tone={pendingCount > 0 ? "warn" : "default"}
-          label="Pending requests"
-          value={String(pendingCount)}
-          hint={pendingCount === 1 ? "Waiting for admin review" : "Waiting for admin review"}
-        />
-        <StatCard
-          icon={ShieldCheck}
-          label="Approved leave ahead"
-          value={String(upcomingApproved)}
-          hint={`${approvedDutyDaysAhead} duty day${approvedDutyDaysAhead === 1 ? "" : "s"} covered`}
-        />
-        <StatCard
-          icon={Users}
-          label="Roster"
-          value={String(activeCount)}
-          hint={`${personnel.length} ${personnel.length === 1 ? "person" : "people"} on record`}
-        />
+      {/* At a glance — compact summary strip --------------------------- */}
+      <section aria-label="At a glance">
+        <dl className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
+          <SummaryItem
+            label="Today"
+            value={onDutyToday ? "On duty" : "Off duty"}
+            hint={
+              onDutyToday
+                ? "A 24-hour duty day is running"
+                : nextDuty
+                  ? `Next duty day ${formatDateMedium(nextDuty)}`
+                  : "No duty day scheduled"
+            }
+          />
+          <SummaryItem
+            label="Pending requests"
+            value={String(pendingCount)}
+            hint="Waiting for admin review"
+          />
+          <SummaryItem
+            label="Approved leave ahead"
+            value={String(upcomingApproved)}
+            hint={`${approvedDutyDaysAhead} duty day${approvedDutyDaysAhead === 1 ? "" : "s"} covered`}
+          />
+          <SummaryItem
+            label="Roster"
+            value={String(activeCount)}
+            hint={`${personnel.length} ${personnel.length === 1 ? "person" : "people"} on record`}
+          />
+        </dl>
       </section>
 
-      {/* Calendar + side panels ------------------------------------------ */}
-      <div className="grid gap-6 lg:grid-cols-[1.55fr_1fr] lg:items-start">
-        <Card>
-          <CardHeader>
-            <CardTitle>Duty calendar</CardTitle>
-            <CardDescription>
-              Shaded days are 24-hour duty days. Pick any day to see who is on leave.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="grid gap-3">
-                <Skeleton className="h-6 w-40" />
-                <div className="grid grid-cols-7 gap-1">
-                  {Array.from({ length: 42 }, (_, i) => (
-                    <Skeleton key={i} className="h-16 rounded-lg sm:h-[4.75rem]" />
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <DutyCalendar
-                rotation={rotation}
-                requests={requests}
-                personnel={personnel}
-                overrides={slotOverrides}
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-              />
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="grid gap-6">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="grid gap-1.5">
-                  <CardTitle className="text-lg">{formatDateLong(selectedDate)}</CardTitle>
-                  <CardDescription>
-                    {selectedIsDuty
-                      ? `Duty day · ${rotation.on_days * 24} h on, then ${rotation.off_days * 24} h off`
-                      : selectedBeforeStart
-                        ? `Off duty · rotation starts ${formatDateLong(rotation.anchor_date)}`
-                        : "Off duty day · no shift scheduled"}
-                  </CardDescription>
-                  {selectedHoliday && (
-                    <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
-                      Public holiday · {selectedHoliday.name}
-                      {selectedHoliday.note && (
-                        <span className="block max-w-xs text-xs font-normal text-muted-foreground">
-                          {selectedHoliday.note}
-                        </span>
-                      )}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="grid gap-4">
-              {selectedIsDuty && (
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-3 py-2.5 text-sm">
-                  <span className="font-medium">Leave slots</span>
-                  <span className="flex items-center gap-2">
-                    {selectedLimit > 0 && selectedLimit <= 12 && (
-                      <span className="flex items-center gap-1" aria-hidden>
-                        {Array.from({ length: selectedLimit }, (_, index) => (
-                          <span
-                            key={index}
-                            className={cn(
-                              "size-2.5 rounded-full",
-                              index < selectedTaken ? "bg-rose-500" : "bg-muted-foreground/25",
-                            )}
-                          />
-                        ))}
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        "font-semibold tabular-nums",
-                        selectedSlotsFull && "text-rose-700 dark:text-rose-300",
-                      )}
-                    >
-                      {selectedTaken} of {selectedLimit} used
-                    </span>
-                    {selectedSlotsFull ? (
-                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
-                        Full
-                      </span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        {selectedLimit - selectedTaken} left
-                      </span>
-                    )}
-                  </span>
-                </div>
-              )}
-
-              {selectedIsDuty && (
-                <div className="grid gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-3 py-2.5 text-sm">
-                    <span className="font-medium">Duty strength</span>
-                    <span className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "font-semibold tabular-nums",
-                          selectedStrength.belowMinimum && "text-rose-700 dark:text-rose-300",
-                        )}
-                      >
-                        {selectedStrength.available} of {MIN_DUTY_PERSONNEL} minimum
-                      </span>
-                      {selectedStrength.belowMinimum ? (
-                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
-                          Short by {Math.abs(selectedStrength.balance)}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-900 dark:bg-teal-400/15 dark:text-teal-100">
-                          Met
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                  <p className="px-1 text-xs text-muted-foreground">
-                    {selectedStrength.counted} active personnel counted · {selectedStrength.onLeave} on approved
-                    leave · {selectedStrength.wro} WRO not counted
-                    {selectedStrength.pending > 0
-                      ? ` · ${selectedStrength.pending} pending request${selectedStrength.pending === 1 ? "" : "s"} would take this to ${selectedStrength.available - selectedStrength.pending}`
-                      : ""}
-                  </p>
-                </div>
-              )}
-
-              {!selectedIsDuty ? (
-                <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                  {selectedBeforeStart
-                    ? "Nothing is scheduled before the rotation begins. The first duty day is 2 January 2027."
-                    : "No duty shift on this day. Pick a shaded duty day to see the leave list or request leave."}
-                </p>
-              ) : (
-                <>
-                  {selectedApproved.length === 0 && selectedPending.length === 0 && (
-                    <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                      No leave booked. Everyone on the roster is available for this duty day.
-                    </p>
-                  )}
-
-                  {selectedApproved.length > 0 && (
-                    <div className="grid gap-2">
-                      <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                        On approved leave
-                      </p>
-                      <ul className="grid gap-2">
-                        {selectedApproved.map((request) => (
-                          <li
-                            key={request.id}
-                            className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2.5 dark:border-emerald-400/20 dark:bg-emerald-400/10"
-                          >
-                            <div className="min-w-0">
-                              <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                                {nameById.get(request.personnel_id) ?? "Unknown"}
-                                {wroById.get(request.personnel_id) && (
-                                  <span
-                                    title="WRO — not counted towards the 24-person minimum"
-                                    className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-900 uppercase dark:bg-sky-400/15 dark:text-sky-100"
-                                  >
-                                    WRO
-                                  </span>
-                                )}
-                              </p>
-                              {request.reason && (
-                                <p className="text-sm text-muted-foreground">{request.reason}</p>
-                              )}
-                              {request.going_overseas && (
-                                <p className="mt-0.5 text-sm text-rose-800 dark:text-rose-200">
-                                  Going overseas
-                                  {request.ptls_start_date && request.ptls_end_date
-                                    ? ` · PTLS ${formatDateDMY(request.ptls_start_date)} – ${formatDateDMY(request.ptls_end_date)}`
-                                    : ""}
-                                </p>
-                              )}
-                              {request.admin_note && (
-                                <p className="mt-0.5 text-sm text-emerald-800 dark:text-emerald-200">
-                                  Admin: {request.admin_note}
-                                </p>
-                              )}
-                            </div>
-                            <RequestStatusBadge status="approved" />
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {selectedPending.length > 0 && (
-                    <div className="grid gap-2">
-                      <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                        Pending requests
-                      </p>
-                      <ul className="grid gap-2">
-                        {selectedPending.map((request) => (
-                          <li
-                            key={request.id}
-                            className="flex items-start justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3 py-2.5 dark:border-amber-400/20 dark:bg-amber-400/10"
-                          >
-                            <div className="min-w-0">
-                              <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                                {nameById.get(request.personnel_id) ?? "Unknown"}
-                                {wroById.get(request.personnel_id) && (
-                                  <span
-                                    title="WRO — not counted towards the 24-person minimum"
-                                    className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-sky-900 uppercase dark:bg-sky-400/15 dark:text-sky-100"
-                                  >
-                                    WRO
-                                  </span>
-                                )}
-                              </p>
-                              {request.reason && (
-                                <p className="text-sm text-muted-foreground">{request.reason}</p>
-                              )}
-                              {request.going_overseas && (
-                                <p className="mt-0.5 text-sm text-rose-800 dark:text-rose-200">
-                                  Going overseas
-                                  {request.ptls_start_date && request.ptls_end_date
-                                    ? ` · PTLS ${formatDateDMY(request.ptls_start_date)} – ${formatDateDMY(request.ptls_end_date)}`
-                                    : ""}
-                                </p>
-                              )}
-                            </div>
-                            <RequestStatusBadge status="pending" />
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {selectedIsPast ? (
-                    <p className="text-sm text-muted-foreground">This duty day has already passed.</p>
-                  ) : (
-                    <LeaveRequestButton defaultDate={selectedDate} className="w-full sm:w-auto">
-                      Request leave for this day
-                    </LeaveRequestButton>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Upcoming duty days</CardTitle>
-              <CardDescription>Next six duty days from today.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-1.5">
-              {isLoading ? (
-                Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-12 rounded-xl" />)
-              ) : (
-                upcomingDuty.map((date) => {
-                  const dayRequests = requestsOn(date);
-                  const approved = dayRequests.filter((r) => r.status === "approved").length;
-                  const pending = dayRequests.filter((r) => r.status === "pending").length;
-                  const isSelected = date === selectedDate;
-                  const holiday = getPublicHoliday(date);
-                  const limit = slotLimit(date);
-                  const taken = approved + pending;
-                  const slotsFull = taken >= limit;
-                  const strength = dutyStrengthOn(date, personnel, requests);
-                  return (
-                    <button
-                      key={date}
-                      type="button"
-                      onClick={() => setSelectedDate(date)}
-                      aria-pressed={isSelected}
-                      className={cn(
-                        "flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/70",
-                        isSelected
-                          ? "border-teal-600/40 bg-teal-50 dark:border-teal-300/30 dark:bg-teal-400/10"
-                          : "border-border/70 hover:bg-muted/60",
-                      )}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-teal-50 to-sky-50 text-center text-sm font-semibold text-teal-900 tabular-nums dark:from-teal-400/15 dark:to-sky-400/10 dark:text-teal-100">
-                          {dayOfMonth(date)}
-                        </span>
-                        <span className="grid">
-                          <span className="flex items-center gap-2 font-medium">
-                            {formatDateMedium(date)}
-                            {holiday && (
-                              <span className="rounded-sm bg-rose-500 px-1 py-px text-[9px] leading-tight font-bold tracking-wide text-white">
-                                PH
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {holiday
-                              ? `Public holiday · ${holiday.name}`
-                              : date === today
-                                ? "Today · 24 h shift"
-                                : "24 h shift · 00:00–24:00"}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="flex flex-wrap shrink-0 items-center justify-end gap-1.5 text-xs">
-                        <span
-                          title={`${taken} of ${limit} leave slots used`}
-                          className={cn(
-                            "rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                            slotsFull
-                              ? "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200"
-                              : "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100",
-                          )}
-                        >
-                          {taken}/{limit} slots
-                        </span>
-                        <span
-                          title={`Duty strength: ${strength.available} available, minimum ${MIN_DUTY_PERSONNEL} (WRO not counted)`}
-                          className={cn(
-                            "rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                            strength.belowMinimum
-                              ? "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200"
-                              : "bg-muted text-muted-foreground",
-                          )}
-                        >
-                          {strength.available}/{MIN_DUTY_PERSONNEL}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-              {!isLoading && upcomingDuty.length === 0 && (
-                <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                  No upcoming duty days found. Check the rotation settings on the Admin page.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="border-dashed bg-transparent shadow-none">
-            <CardContent className="grid gap-3 px-5 text-sm">
-              <p className="flex items-center gap-2 font-semibold">
-                <UserRoundCheck className="size-4 text-teal-700 dark:text-teal-300" aria-hidden />
-                How the rotation works
-              </p>
-              <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-                {[
-                  { label: "On duty", value: `${rotation.on_days * 24} h`, tone: "bg-teal-100 text-teal-900 dark:bg-teal-400/15 dark:text-teal-100" },
-                  { label: "Off duty", value: `${rotation.off_days * 24} h`, tone: "bg-muted text-foreground" },
-                  { label: "Cycle", value: `${(rotation.on_days + rotation.off_days) * 24} h`, tone: "bg-secondary text-secondary-foreground" },
-                  { label: "Leave slots", value: String(rotation.max_leave_slots), tone: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-100" },
-                ].map((item) => (
-                  <div key={item.label} className={cn("rounded-xl px-2 py-3", item.tone)}>
-                    <p className="text-lg font-semibold tabular-nums">{item.value}</p>
-                    <p className="text-[11px] font-semibold tracking-wider uppercase opacity-70">{item.label}</p>
-                  </div>
+      {/* Duty calendar --------------------------------------------------- */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Duty calendar</CardTitle>
+          <CardDescription>
+            Shaded days are 24-hour duty days. Pick any day to see who is on leave.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="grid gap-3">
+              <Skeleton className="h-6 w-40" />
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: 42 }, (_, i) => (
+                  <Skeleton key={i} className="h-16 rounded-lg sm:h-[4.75rem]" />
                 ))}
               </div>
-              <p className="text-muted-foreground">
-                Anchor day: {formatDateLong(rotation.anchor_date)}. Duty days repeat every{" "}
-                {rotation.on_days + rotation.off_days} days. Leave requests cover whichever duty days fall inside
-                the requested dates.
+            </div>
+          ) : (
+            <DutyCalendar
+              rotation={rotation}
+              requests={requests}
+              personnel={personnel}
+              overrides={slotOverrides}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Selected day + leave list (below the calendar) ------------------- */}
+      <section aria-label="Selected day" className="overflow-hidden rounded-xl border bg-card">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="grid gap-0.5">
+            <h2 className="text-lg font-semibold tracking-tight">{formatDateLong(selectedDate)}</h2>
+            <p className="text-sm text-muted-foreground">
+              {selectedIsDuty
+                ? `Duty day · ${rotation.on_days * 24} h on, then ${rotation.off_days * 24} h off`
+                : selectedBeforeStart
+                  ? `Off duty · rotation starts ${formatDateLong(rotation.anchor_date)}`
+                  : "Off duty day · no shift scheduled"}
+            </p>
+            {selectedHoliday && (
+              <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
+                Public holiday · {selectedHoliday.name}
+                {selectedHoliday.note && (
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {selectedHoliday.note}
+                  </span>
+                )}
               </p>
-              <p className="text-muted-foreground">
-                Leave slots: up to <span className="font-medium text-foreground">{rotation.max_leave_slots}</span>{" "}
-                {rotation.max_leave_slots === 1 ? "person" : "people"} can be on leave on each duty day. Requests
-                that would exceed this are auto-rejected. An admin can raise or lower the slots for specific
-                dates in Schedule settings.
-              </p>
-              <p className="text-muted-foreground">
-                Minimum duty strength: <span className="font-medium text-foreground">{MIN_DUTY_PERSONNEL}</span>{" "}
-                personnel per duty day. Staff whose role is{" "}
-                <span className="font-medium text-foreground">WRO</span> are not counted towards the minimum — they
-                still take leave and are listed in the leave information when they are away.
-              </p>
-              {canSeeRequests && (
-                <Button asChild variant="outline" size="sm" className="w-fit">
-                  <Link to="/requests">
-                    <CalendarPlus aria-hidden />
-                    Go to requests
-                  </Link>
-                </Button>
+            )}
+          </div>
+          {selectedIsDuty && !selectedIsPast && (
+            <LeaveRequestButton defaultDate={selectedDate} size="sm" variant="outline">
+              Request leave for this day
+            </LeaveRequestButton>
+          )}
+        </header>
+
+        {selectedIsDuty ? (
+          <>
+            <dl className="border-t text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
+                <dt className="text-muted-foreground">Leave slots</dt>
+                <dd className="flex items-center gap-2">
+                  {selectedLimit > 0 && selectedLimit <= 12 && (
+                    <span className="flex items-center gap-1" aria-hidden>
+                      {Array.from({ length: selectedLimit }, (_, index) => (
+                        <span
+                          key={index}
+                          className={cn(
+                            "size-2 rounded-full",
+                            index < selectedTaken ? "bg-rose-500" : "bg-muted-foreground/25",
+                          )}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      "font-medium tabular-nums",
+                      selectedSlotsFull && "text-rose-700 dark:text-rose-300",
+                    )}
+                  >
+                    {selectedTaken} of {selectedLimit} used
+                  </span>
+                  {selectedSlotsFull ? (
+                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
+                      Full
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{selectedLimit - selectedTaken} left</span>
+                  )}
+                </dd>
+              </div>
+
+              <div className="border-t px-4 py-3 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <dt className="text-muted-foreground">Duty strength</dt>
+                  <dd className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "font-medium tabular-nums",
+                        selectedStrength.belowMinimum && "text-rose-700 dark:text-rose-300",
+                      )}
+                    >
+                      {selectedStrength.available} of {MIN_DUTY_PERSONNEL} minimum
+                    </span>
+                    {selectedStrength.belowMinimum ? (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800 dark:bg-rose-400/20 dark:text-rose-200">
+                        Short by {Math.abs(selectedStrength.balance)}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs font-semibold text-teal-900 dark:bg-teal-400/15 dark:text-teal-100">
+                        Met
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {selectedStrength.counted} active personnel counted · {selectedStrength.onLeave} on approved
+                  leave · {selectedStrength.wro} WRO not counted
+                  {selectedStrength.pending > 0
+                    ? ` · ${selectedStrength.pending} pending request${selectedStrength.pending === 1 ? "" : "s"} would take this to ${selectedStrength.available - selectedStrength.pending}`
+                    : ""}
+                </p>
+              </div>
+            </dl>
+
+            <div className="border-t">
+              <h3 className="px-4 pt-4 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase sm:px-6">
+                Leave on this duty day
+              </h3>
+              {selectedApproved.length + selectedPending.length === 0 ? (
+                <p className="px-4 py-5 text-sm text-muted-foreground sm:px-6">
+                  No leave booked. Everyone on the roster is available for this duty day.
+                </p>
+              ) : (
+                <ul className="mt-2 divide-y">
+                  {[...selectedApproved, ...selectedPending].map(renderLeaveRow)}
+                </ul>
               )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </div>
+          </>
+        ) : (
+          <p className="border-t px-4 py-5 text-sm text-muted-foreground sm:px-6">
+            {selectedBeforeStart
+              ? "Nothing is scheduled before the rotation begins. The first duty day is 2 January 2027."
+              : "No duty shift on this day. Pick a shaded duty day to see the leave list or request leave."}
+          </p>
+        )}
+      </section>
     </div>
   );
 };
